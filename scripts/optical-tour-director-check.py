@@ -31,10 +31,10 @@ CLIMAX_ORDER = [
     "laser-scan-hologram",
     "particle-morph",
     "plasma-reactor",
-    "photonic-mesh",
-    "orbital-lens",
-    "quantum-lattice",
-    "phase-torus",
+    "ray-bounce-maze",
+    "audio-spectrum-stage",
+    "neural-pulse-sandbox",
+    "gpu-compute-matrix",
 ]
 
 
@@ -235,7 +235,7 @@ with sync_playwright() as playwright:
                 "data-reactor-overdrive-phase",
                 "charging",
             )
-        elif exhibit_id == "photonic-mesh":
+        elif exhibit_id == "ray-bounce-maze":
             expect(
                 page.locator(
                     '[data-exhibit-pedestal]'
@@ -246,7 +246,7 @@ with sync_playwright() as playwright:
                 "data-ray-maze-layout",
                 "0",
             )
-        elif exhibit_id == "orbital-lens":
+        elif exhibit_id == "audio-spectrum-stage":
             expect(
                 page.locator(
                     '[data-exhibit-pedestal]'
@@ -257,7 +257,7 @@ with sync_playwright() as playwright:
                 "data-audio-stage-playing",
                 "true",
             )
-        elif exhibit_id == "quantum-lattice":
+        elif exhibit_id == "neural-pulse-sandbox":
             expect(
                 page.locator(
                     '[data-exhibit-pedestal]'
@@ -268,7 +268,7 @@ with sync_playwright() as playwright:
                 "data-neural-training-mode",
                 "backprop",
             )
-        elif exhibit_id == "phase-torus":
+        elif exhibit_id == "gpu-compute-matrix":
             expect(
                 page.locator(
                     '[data-exhibit-pedestal]'
@@ -316,7 +316,7 @@ with sync_playwright() as playwright:
         page.locator("[data-darkroom-viewport]")
     ).to_have_attribute(
         "data-darkroom-active-exhibit",
-        "quantum-lattice",
+        "neural-pulse-sandbox",
     )
     assert "Attention" in quick_dock.locator("code").inner_text()
 

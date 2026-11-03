@@ -431,7 +431,7 @@ export function DarkroomInspectorModal() {
       mode:
         event.button === 2
           ? 'pan'
-          : activeExhibitRef.current?.id === 'photonic-mesh' &&
+          : activeExhibitRef.current?.id === 'ray-bounce-maze' &&
               !event.altKey
             ? 'optical'
           : activeExhibitRef.current?.id === 'particle-morph' &&
@@ -449,8 +449,8 @@ export function DarkroomInspectorModal() {
     if (
       event.button === 0 &&
       (activeExhibitRef.current?.id === 'plasma-reactor' ||
-        activeExhibitRef.current?.id === 'quantum-lattice' ||
-        activeExhibitRef.current?.id === 'phase-torus')
+        activeExhibitRef.current?.id === 'neural-pulse-sandbox' ||
+        activeExhibitRef.current?.id === 'gpu-compute-matrix')
     ) {
       pointerRef.current.impulse += 1
     }
@@ -747,7 +747,7 @@ export function DarkroomInspectorModal() {
                 'darkroom-viewport relative h-full min-h-[260px] touch-none overflow-hidden lg:min-h-0',
                 activeExhibit.id === 'laser-scan-hologram' &&
                   'cursor-ns-resize',
-                activeExhibit.id === 'photonic-mesh' &&
+                activeExhibit.id === 'ray-bounce-maze' &&
                   'cursor-move',
               )}
               onPointerDown={handlePointerDown}
@@ -801,13 +801,13 @@ export function DarkroomInspectorModal() {
                 <Crosshair size={9} strokeWidth={1.5} />
                 {activeExhibit.id === 'particle-morph'
                   ? t.gallery.particleInteraction.darkroomHint
-                  : activeExhibit.id === 'photonic-mesh'
+                  : activeExhibit.id === 'ray-bounce-maze'
                     ? t.gallery.rayMazeInteraction.darkroomHint
-                    : activeExhibit.id === 'orbital-lens'
+                    : activeExhibit.id === 'audio-spectrum-stage'
                       ? t.gallery.audioStageInteraction.sequenceHint
-                      : activeExhibit.id === 'quantum-lattice'
+                      : activeExhibit.id === 'neural-pulse-sandbox'
                         ? t.gallery.neuralPulseInteraction.darkroomHint
-                        : activeExhibit.id === 'phase-torus'
+                        : activeExhibit.id === 'gpu-compute-matrix'
                           ? t.gallery.gpuComputeInteraction.stageHint
                   : t.gallery.darkroom.navigationHint}
                   </div>
@@ -1005,7 +1005,7 @@ export function DarkroomInspectorModal() {
                   <ReactorOverdriveButton variant="panel" />
                 </div>
               ) : null}
-              {activeExhibit.id === 'photonic-mesh' ? (
+              {activeExhibit.id === 'ray-bounce-maze' ? (
                 <div
                   data-darkroom-ray-maze-controls
                   className="mt-4"
@@ -1013,7 +1013,7 @@ export function DarkroomInspectorModal() {
                   <RayBounceMazeControls variant="panel" />
                 </div>
               ) : null}
-              {activeExhibit.id === 'orbital-lens' ? (
+              {activeExhibit.id === 'audio-spectrum-stage' ? (
                 <div
                   data-darkroom-audio-stage-controls
                   className="mt-4 grid gap-2"
@@ -1022,7 +1022,7 @@ export function DarkroomInspectorModal() {
                   <AudioStagePlayButton variant="panel" />
                 </div>
               ) : null}
-              {activeExhibit.id === 'quantum-lattice' ? (
+              {activeExhibit.id === 'neural-pulse-sandbox' ? (
                 <div
                   data-darkroom-neural-pulse-controls
                   className="mt-4"
@@ -1030,7 +1030,7 @@ export function DarkroomInspectorModal() {
                   <NeuralInferenceControls variant="panel" />
                 </div>
               ) : null}
-              {activeExhibit.id === 'phase-torus' ? (
+              {activeExhibit.id === 'gpu-compute-matrix' ? (
                 <div
                   data-darkroom-gpu-compute-controls
                   className="mt-4"
@@ -1173,7 +1173,7 @@ export function DarkroomInspectorModal() {
                   {t.gallery.darkroom.sharedWebgl}
                 </span>
               </div>
-              {activeExhibit.id === 'orbital-lens' ? (
+              {activeExhibit.id === 'audio-spectrum-stage' ? (
                 <AudioStageLightPads />
               ) : null}
             </div>

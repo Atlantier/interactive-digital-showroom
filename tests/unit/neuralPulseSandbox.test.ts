@@ -45,9 +45,9 @@ describe('neural pulse sandbox model', () => {
     } finally {
       layout.layerRailGeometry.dispose()
       network.fiberGeometry.dispose()
-      network.attentionBeams.forEach((beam) =>
-        beam.geometry.dispose(),
-      )
+      network.attentionBeams.forEach((beam) => {
+        beam.geometry.dispose()
+      })
     }
   })
 })

@@ -63,7 +63,9 @@ export function LocalizedTextRoot({
       .forEach((portal) => {
         portal
           .querySelectorAll<HTMLElement>(PORTAL_MOTION_TARGETS)
-          .forEach((element) => targets.add(element))
+          .forEach((element) => {
+            targets.add(element)
+          })
       })
     const animations: Animation[] = []
 

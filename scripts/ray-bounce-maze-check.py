@@ -81,7 +81,7 @@ with sync_playwright() as playwright:
     )
     pedestal.scroll_into_view_if_needed()
     pedestal.locator(
-        '[data-enter-darkroom="photonic-mesh"]'
+        '[data-enter-darkroom="ray-bounce-maze"]'
     ).click()
     modal = page.locator("[data-darkroom-inspector]")
     expect(modal).to_be_visible()
@@ -218,7 +218,7 @@ with sync_playwright() as playwright:
         page.locator("[data-darkroom-viewport]")
     ).to_have_attribute(
         "data-darkroom-active-exhibit",
-        "photonic-mesh",
+        "ray-bounce-maze",
     )
     page.wait_for_timeout(700)
 
@@ -290,10 +290,10 @@ with sync_playwright() as playwright:
     ).click()
     mobile_page.wait_for_timeout(900)
     mobile_page.locator(
-        '[data-enter-darkroom="photonic-mesh"]'
+        '[data-enter-darkroom="ray-bounce-maze"]'
     ).scroll_into_view_if_needed()
     mobile_page.locator(
-        '[data-enter-darkroom="photonic-mesh"]'
+        '[data-enter-darkroom="ray-bounce-maze"]'
     ).click()
     mobile_modal = mobile_page.locator("[data-darkroom-inspector]")
     expect(mobile_modal).to_be_visible()

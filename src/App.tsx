@@ -466,7 +466,9 @@ function App() {
       },
     )
 
-    sections.forEach((section) => observer.observe(section))
+    sections.forEach((section) => {
+      observer.observe(section)
+    })
     return () => observer.disconnect()
   }, [setActiveSection])
 

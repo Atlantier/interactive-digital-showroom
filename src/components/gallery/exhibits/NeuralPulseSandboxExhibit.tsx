@@ -81,7 +81,7 @@ export function NeuralPulseSandboxExhibit({
   const highDetail = performanceTier === 'high'
   const active =
     mode === 'darkroom'
-      ? activeExhibitId === 'quantum-lattice'
+      ? activeExhibitId === 'neural-pulse-sandbox'
       : activeExhibitId === null
   const attentionSharpness = exhibit.params.attention ?? 0.82
   const coupling = exhibit.params.coupling ?? 0.68
@@ -251,12 +251,12 @@ export function NeuralPulseSandboxExhibit({
       network.fiberGeometry.dispose()
       isolationGeometry.geometry.dispose()
       inspectorPanel?.texture.dispose()
-      network.attentionBeams.forEach((beam) =>
-        beam.geometry.dispose(),
-      )
-      attentionClusterRefs.current.forEach((mesh) =>
-        mesh?.dispose(),
-      )
+      network.attentionBeams.forEach((beam) => {
+        beam.geometry.dispose()
+      })
+      attentionClusterRefs.current.forEach((mesh) => {
+        mesh?.dispose()
+      })
       hiddenAMeshRef.current?.dispose()
       hiddenBMeshRef.current?.dispose()
       photonMeshRef.current?.dispose()
@@ -1148,7 +1148,7 @@ export function NeuralPulseSandboxExhibit({
     if (
       pointerClickTriggered &&
       !pointerClickConsumed &&
-      galleryState.activeExhibitId === 'quantum-lattice'
+      galleryState.activeExhibitId === 'neural-pulse-sandbox'
     ) {
       temporary.pointer.set(pointer.u, pointer.v)
       raycaster.setFromCamera(temporary.pointer, state.camera)

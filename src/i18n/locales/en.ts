@@ -808,7 +808,7 @@ export const en = {
         summary:
           'A blackbody plasma core boils inside three orthogonal magnetic gimbals, testing a hexagonal containment field with live fractal lightning arcs.',
       },
-      'photonic-mesh': {
+      'ray-bounce-maze': {
         name: 'Ray Bounce Maze',
         designation: 'FIELD STUDY 05',
         opticalTag: 'Recursive Optics',
@@ -816,7 +816,7 @@ export const en = {
         summary:
           'Drag mirrors, a 50/50 beam splitter, and a dispersive prism to rebuild a live ten-level recursive light tree across three photon receptors.',
       },
-      'orbital-lens': {
+      'audio-spectrum-stage': {
         name: 'Audio Spectrum Stage',
         designation: 'FIELD STUDY 06',
         opticalTag: 'Sonic Light Field',
@@ -824,7 +824,7 @@ export const en = {
         summary:
           'A procedural synth drives matrix pillars, a circular sunburst, and a scrolling spectrogram terrain; eight light pads trigger chords and radial shockwaves.',
       },
-      'quantum-lattice': {
+      'neural-pulse-sandbox': {
         name: 'Neural Pulse Sandbox',
         designation: 'FIELD STUDY 07',
         opticalTag: 'Transformer Field',
@@ -832,7 +832,7 @@ export const en = {
         summary:
           'Eight tokens cross chromatic attention and twin 4 × 4 lattices; forward inference can reverse into an ember-violet gradient wave, while hidden neurons isolate to reveal GeLU/Swish activation curves.',
       },
-      'phase-torus': {
+      'gpu-compute-matrix': {
         name: 'GPU Compute Matrix',
         designation: 'FIELD STUDY 08',
         opticalTag: 'Tensor Silicon',

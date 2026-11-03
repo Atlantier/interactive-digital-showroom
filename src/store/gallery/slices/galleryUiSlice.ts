@@ -201,14 +201,14 @@ export const createGalleryUiSlice: GallerySliceCreator<
               state.reactorOverdrivePulse + 1,
             reactorOverdriveStartedAt: triggeredAt,
           }
-        case 'photonic-mesh':
+        case 'ray-bounce-maze':
           return {
             ...common,
             rayMazeLayoutIndex: 0,
             rayMazeShufflePulse:
               state.rayMazeShufflePulse + 1,
           }
-        case 'orbital-lens':
+        case 'audio-spectrum-stage':
           return {
             ...common,
             audioStagePlaying: true,
@@ -221,7 +221,7 @@ export const createGalleryUiSlice: GallerySliceCreator<
                   index === 7 ? triggeredAt : time,
               ),
           }
-        case 'quantum-lattice':
+        case 'neural-pulse-sandbox':
           return {
             ...common,
             neuralTrainingMode: 'backprop',
@@ -229,7 +229,7 @@ export const createGalleryUiSlice: GallerySliceCreator<
               state.neuralInferencePulse + 1,
             neuralInferenceStartedAt: triggeredAt,
           }
-        case 'phase-torus':
+        case 'gpu-compute-matrix':
           return {
             ...common,
             gpuComputeMode: 'tensor',

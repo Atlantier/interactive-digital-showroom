@@ -57,7 +57,7 @@ with sync_playwright() as playwright:
     pedestal = page.locator('[data-exhibit-pedestal][data-exhibit-index="5"]')
     pedestal.scroll_into_view_if_needed()
     pedestal.locator(
-        '[data-enter-darkroom="orbital-lens"]'
+        '[data-enter-darkroom="audio-spectrum-stage"]'
     ).click()
     modal = page.locator("[data-darkroom-inspector]")
     expect(modal).to_be_visible()
@@ -308,7 +308,7 @@ with sync_playwright() as playwright:
     ).click()
     mobile_page.wait_for_timeout(900)
     mobile_entry = mobile_page.locator(
-        '[data-enter-darkroom="orbital-lens"]'
+        '[data-enter-darkroom="audio-spectrum-stage"]'
     )
     mobile_entry.scroll_into_view_if_needed()
     mobile_entry.click()

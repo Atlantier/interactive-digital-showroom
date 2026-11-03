@@ -3,10 +3,10 @@ export const GALLERY_EXHIBIT_IDS = [
   'laser-scan-hologram',
   'particle-morph',
   'plasma-reactor',
-  'photonic-mesh',
-  'orbital-lens',
-  'quantum-lattice',
-  'phase-torus',
+  'ray-bounce-maze',
+  'audio-spectrum-stage',
+  'neural-pulse-sandbox',
+  'gpu-compute-matrix',
 ] as const
 
 export type GalleryExhibitId = (typeof GALLERY_EXHIBIT_IDS)[number]
@@ -285,7 +285,7 @@ export const GALLERY_EXHIBITS: readonly ExhibitMeta[] = [
     ],
   },
   {
-    id: 'photonic-mesh',
+    id: 'ray-bounce-maze',
     formula:
       'r = d - 2(d dot n)n; I_out = I_in * product(rho)',
     params: {
@@ -320,7 +320,7 @@ export const GALLERY_EXHIBITS: readonly ExhibitMeta[] = [
     ],
   },
   {
-    id: 'orbital-lens',
+    id: 'audio-spectrum-stage',
     formula:
       'h(i,j) = H0 + drive * FFT(bin) * radialGain(r)',
     params: {
@@ -361,7 +361,7 @@ export const GALLERY_EXHIBITS: readonly ExhibitMeta[] = [
     ],
   },
   {
-    id: 'quantum-lattice',
+    id: 'neural-pulse-sandbox',
     formula:
       'Attention(Q,K,V) = softmax(QK^T / sqrt(d_k)) V',
     params: {
@@ -402,7 +402,7 @@ export const GALLERY_EXHIBITS: readonly ExhibitMeta[] = [
     ],
   },
   {
-    id: 'phase-torus',
+    id: 'gpu-compute-matrix',
     formula:
       'D = A x B + C; ray intersects BVH(root) -> leaf',
     params: {

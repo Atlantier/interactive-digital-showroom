@@ -61,7 +61,7 @@ with sync_playwright() as playwright:
     )
     pedestal.scroll_into_view_if_needed()
     pedestal.locator(
-        '[data-enter-darkroom="quantum-lattice"]'
+        '[data-enter-darkroom="neural-pulse-sandbox"]'
     ).click()
     modal = page.locator("[data-darkroom-inspector]")
     expect(modal).to_be_visible()
@@ -334,7 +334,7 @@ with sync_playwright() as playwright:
     ).click()
     mobile_page.wait_for_timeout(900)
     mobile_entry = mobile_page.locator(
-        '[data-enter-darkroom="quantum-lattice"]'
+        '[data-enter-darkroom="neural-pulse-sandbox"]'
     )
     mobile_entry.scroll_into_view_if_needed()
     mobile_entry.click()

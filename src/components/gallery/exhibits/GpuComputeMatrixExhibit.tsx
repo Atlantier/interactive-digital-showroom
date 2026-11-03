@@ -77,7 +77,7 @@ export function GpuComputeMatrixExhibit({
   const highDetail = performanceTier === 'high'
   const active =
     mode === 'darkroom'
-      ? activeExhibitId === 'phase-torus'
+      ? activeExhibitId === 'gpu-compute-matrix'
       : activeExhibitId === null
   const tensorLoad = exhibit.params.tensorLoad ?? 0.82
   const clock = exhibit.params.clock ?? 1.36
@@ -304,13 +304,15 @@ export function GpuComputeMatrixExhibit({
       scanGridGeometry.dispose()
       tensorPointGeometry.dispose()
       bvhRayGeometry.dispose()
-      bvhNodes.forEach((node) =>
-        node.edgesGeometry.dispose(),
-      )
+      bvhNodes.forEach((node) => {
+        node.edgesGeometry.dispose()
+      })
       tensorMeshRef.current?.dispose()
       warpBeamRef.current?.dispose()
       accumulatorParticlesRef.current?.dispose()
-      busMeshRefs.current.forEach((mesh) => mesh?.dispose())
+      busMeshRefs.current.forEach((mesh) => {
+        mesh?.dispose()
+      })
     },
     [
       bvhNodes,

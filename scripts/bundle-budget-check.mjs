@@ -52,7 +52,7 @@ const budgets = {
   entry: 100,
   initial: 500,
   css: 35,
-  fonts: 140,
+  fonts: 80,
 }
 const measurements = {
   entry: entryKb,

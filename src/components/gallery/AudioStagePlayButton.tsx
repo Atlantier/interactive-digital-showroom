@@ -27,7 +27,7 @@ export function AudioStagePlayButton({
   const tempo = useExhibitParamsStore(
     (state) =>
       state.exhibits.find(
-        (exhibit) => exhibit.id === 'orbital-lens',
+        (exhibit) => exhibit.id === 'audio-spectrum-stage',
       )?.params.tempo ?? 104,
   )
   const copy = t.gallery.audioStageInteraction

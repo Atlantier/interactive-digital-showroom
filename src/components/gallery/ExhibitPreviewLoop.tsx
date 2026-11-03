@@ -226,13 +226,13 @@ function PreviewGlyph({ exhibitId }: { exhibitId: GalleryExhibitId }) {
       return <ParticlePreview />
     case 'plasma-reactor':
       return <ReactorPreview />
-    case 'photonic-mesh':
+    case 'ray-bounce-maze':
       return <RayMazePreview />
-    case 'orbital-lens':
+    case 'audio-spectrum-stage':
       return <AudioPreview />
-    case 'quantum-lattice':
+    case 'neural-pulse-sandbox':
       return <NeuralPreview />
-    case 'phase-torus':
+    case 'gpu-compute-matrix':
       return <GpuPreview />
   }
 }

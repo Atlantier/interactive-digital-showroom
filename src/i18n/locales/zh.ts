@@ -786,7 +786,7 @@ export const zh: typeof en = {
         summary:
           '黑体等离子核心在三轴磁约束万向环中沸腾，以六边形蜂窝护盾和实时分形电弧维持极端能量平衡。',
       },
-      'photonic-mesh': {
+      'ray-bounce-maze': {
         name: '光线弹射迷宫',
         designation: '场域研究 05',
         opticalTag: '递归光学',
@@ -794,7 +794,7 @@ export const zh: typeof en = {
         summary:
           '拖拽两面全反射镜、50/50 分束立方与色散棱镜，在三座光电靶上实时重建十层递归光路。',
       },
-      'orbital-lens': {
+      'audio-spectrum-stage': {
         name: '声光频谱舞台',
         designation: '场域研究 06',
         opticalTag: '声光场',
@@ -802,7 +802,7 @@ export const zh: typeof en = {
         summary:
           '程序化音序器驱动矩阵光柱、环形日冕与滚动频谱地形三种拓扑，八度光琴键可触发和弦与径向冲击波。',
       },
-      'quantum-lattice': {
+      'neural-pulse-sandbox': {
         name: '神经脉冲沙盘',
         designation: '场域研究 07',
         opticalTag: 'Transformer 场域',
@@ -810,7 +810,7 @@ export const zh: typeof en = {
         summary:
           '八枚 Token 穿过四色注意力和双层 4 × 4 晶格；正向推理后可由输出层反涌赤金/紫色梯度波，悬停隐藏神经元还能隔离并检视 GeLU/Swish 激活曲线。',
       },
-      'phase-torus': {
+      'gpu-compute-matrix': {
         name: 'GPU 算力矩阵',
         designation: '场域研究 08',
         opticalTag: '张量硅光',

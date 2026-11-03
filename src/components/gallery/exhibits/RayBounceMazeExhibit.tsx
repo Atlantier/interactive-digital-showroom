@@ -239,7 +239,7 @@ export function RayBounceMazeExhibit({
   const highDetail = performanceTier === 'high'
   const interactionActive =
     mode === 'darkroom'
-      ? activeExhibitId === 'photonic-mesh'
+      ? activeExhibitId === 'ray-bounce-maze'
       : activeExhibitId === null
   const wavelength = exhibit.params.wavelength ?? 532
   const gain = exhibit.params.gain ?? 1.05
@@ -359,7 +359,9 @@ export function RayBounceMazeExhibit({
       flareGeometry.dispose()
       sparkGeometry.dispose()
       targetParticleGeometry.dispose()
-      targetPowerLabels.forEach((label) => label?.texture.dispose())
+      targetPowerLabels.forEach((label) => {
+        label?.texture.dispose()
+      })
       outerBeamMaterial.dispose()
       mediumBeamMaterial.dispose()
       coreBeamMaterial.dispose()
@@ -1051,7 +1053,7 @@ export function RayBounceMazeExhibit({
               '[data-darkroom-viewport]',
             )
           : document.querySelector<HTMLElement>(
-              '[data-exhibit-id="photonic-mesh"] [data-gallery-stage]',
+              '[data-exhibit-id="ray-bounce-maze"] [data-gallery-stage]',
             )
       if (stage) {
         const bounds = stage.getBoundingClientRect()

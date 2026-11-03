@@ -77,7 +77,7 @@ export function AudioSpectrumStageExhibit({
   const highDetail = performanceTier === 'high'
   const active =
     mode === 'darkroom'
-      ? activeExhibitId === 'orbital-lens'
+      ? activeExhibitId === 'audio-spectrum-stage'
       : activeExhibitId === null
   const tempo = exhibit.params.tempo ?? 104
   const drive = exhibit.params.drive ?? 1.05
@@ -287,7 +287,7 @@ export function AudioSpectrumStageExhibit({
     if (
       playing &&
       activeExhibitId !== null &&
-      activeExhibitId !== 'orbital-lens'
+      activeExhibitId !== 'audio-spectrum-stage'
     ) {
       soundEngine.stopArpeggiator()
       setPlaying(false)
@@ -301,9 +301,15 @@ export function AudioSpectrumStageExhibit({
       stageGridGeometry.dispose()
       terrain.geometry.dispose()
       terrain.lineGeometry.dispose()
-      pillarRefs.current.forEach((mesh) => mesh?.dispose())
-      orbRefs.current.forEach((mesh) => mesh?.dispose())
-      sunburstRefs.current.forEach((mesh) => mesh?.dispose())
+      pillarRefs.current.forEach((mesh) => {
+        mesh?.dispose()
+      })
+      orbRefs.current.forEach((mesh) => {
+        mesh?.dispose()
+      })
+      sunburstRefs.current.forEach((mesh) => {
+        mesh?.dispose()
+      })
     },
     [stageGridGeometry, terrain, waveform],
   )

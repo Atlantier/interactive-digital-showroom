@@ -82,7 +82,7 @@ with sync_playwright() as playwright:
     )
     pedestal.scroll_into_view_if_needed()
     pedestal.locator(
-        '[data-enter-darkroom="phase-torus"]'
+        '[data-enter-darkroom="gpu-compute-matrix"]'
     ).click()
     modal = page.locator("[data-darkroom-inspector]")
     expect(modal).to_be_visible()
@@ -248,7 +248,7 @@ with sync_playwright() as playwright:
         page.locator("[data-darkroom-viewport]")
     ).to_have_attribute(
         "data-darkroom-active-exhibit",
-        "phase-torus",
+        "gpu-compute-matrix",
     )
     panel_controls = page.locator(
         "[data-darkroom-gpu-compute-controls]"
@@ -449,7 +449,7 @@ with sync_playwright() as playwright:
     )
 
     mobile_pedestal.locator(
-        '[data-enter-darkroom="phase-torus"]'
+        '[data-enter-darkroom="gpu-compute-matrix"]'
     ).click()
     mobile_modal = mobile_page.locator(
         "[data-darkroom-inspector]"

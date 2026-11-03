@@ -4,7 +4,9 @@ const layerStack: symbol[] = []
 const listeners = new Set<() => void>()
 
 function notifyLayers() {
-  listeners.forEach((listener) => listener())
+  listeners.forEach((listener) => {
+    listener()
+  })
 }
 
 export function useModalLayer(active: boolean) {

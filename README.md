@@ -232,7 +232,7 @@ a = -k(p-p_0) - cv
 - 每个延迟区块保留稳定的 DOM `id`，因此带 hash 的深链接、直接定位和巡礼自动聚焦不会因为组件尚未挂载而失效。
 - 共享 `frameScheduler` 统一驱动 Lenis、滚动进度和遥测采样；页面进入后台后停止 RAF，诊断属性仅在开启诊断时写入，避免持续造成主线程与 DOM 抖动。
 - 移动端 Quick-Dock 默认折叠为单行状态条，展开后使用 4 × 2 徽章布局；所有触控目标至少 `44 × 44px`，并通过 `env(safe-area-inset-bottom)` 与暗房底部保留区避开手机安全区。
-- `npm run build` 会在生产打包后执行 `npm run check:bundle`。当前门禁上限为入口 JS `100 KB gzip`、首屏 JS `500 KB gzip`、CSS `35 KB gzip`、字体 `140 KB`；超出任一预算会直接使构建失败。
+- `npm run build` 会在生产打包后执行 `npm run check:bundle`。当前门禁上限为入口 JS `100 KB gzip`、首屏 JS `500 KB gzip`、CSS `35 KB gzip`、字体 `80 KB`；超出任一预算会直接使构建失败。字体仅打包 Space Grotesk Latin 与 JetBrains Mono Latin / Greek 子集。
 
 ## 快捷操作
 
@@ -294,7 +294,8 @@ interactive-showroom/
 
 ## 本地运行
 
-要求 Node.js 22+。
+要求 Node.js `22.12+`，仓库通过 `.nvmrc` 固定到 Node 22；
+`package.json` 的 `engines` 同时拒绝不受支持的旧版本。
 
 ```bash
 npm ci
@@ -310,6 +311,12 @@ http://127.0.0.1:5173
 ## 工程质量门禁
 
 ```bash
+# Biome lint: fail on correctness and suspicious-pattern errors
+npm run lint
+
+# Advisory report for existing React hook dependency warnings
+npm run lint:report
+
 # TypeScript: app, Vite/Vitest/Playwright config and tests
 npm run typecheck
 
@@ -322,7 +329,7 @@ npm run test:e2e
 # axe-core accessibility gate
 npm run test:a11y
 
-# Full local gate: TypeScript + unit + Chromium E2E + axe
+# Full local gate: Biome + TypeScript + unit + Chromium E2E + axe
 npm run check
 
 # Production bundle only

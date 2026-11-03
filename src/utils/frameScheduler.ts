@@ -49,7 +49,9 @@ function runFrame(timestamp: number) {
       : Math.min(250, timestamp - lastTimestamp)
   lastTimestamp = timestamp
 
-  callbacks.forEach((callback) => callback(timestamp, deltaMs))
+  callbacks.forEach((callback) => {
+    callback(timestamp, deltaMs)
+  })
   scheduleFrame()
 }
 

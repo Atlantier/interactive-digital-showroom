@@ -203,7 +203,7 @@ export const EXHIBIT_CASE_STUDIES = {
       ],
     },
   },
-  'photonic-mesh': {
+  'ray-bounce-maze': {
     en: {
       objective:
         'Create a hands-on optical bench where moving and rotating real components immediately rebuilds the complete recursive beam tree.',
@@ -247,7 +247,7 @@ export const EXHIBIT_CASE_STUDIES = {
       ],
     },
   },
-  'orbital-lens': {
+  'audio-spectrum-stage': {
     en: {
       objective:
         'Convert live audio analysis into three distinct spatial instruments that can be played directly rather than only observed.',
@@ -291,7 +291,7 @@ export const EXHIBIT_CASE_STUDIES = {
       ],
     },
   },
-  'quantum-lattice': {
+  'neural-pulse-sandbox': {
     en: {
       objective:
         'Make Transformer inference, attention routing, backpropagation, and neuron-level behavior inspectable inside one spatial network.',
@@ -335,7 +335,7 @@ export const EXHIBIT_CASE_STUDIES = {
       ],
     },
   },
-  'phase-torus': {
+  'gpu-compute-matrix': {
     en: {
       objective:
         'Visualize both sides of a GPU pipeline: dense tensor computation and the spatial hierarchy used by real-time ray traversal.',

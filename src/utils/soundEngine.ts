@@ -296,9 +296,9 @@ export class SoundEngine {
   dispose() {
     this.stopArpeggiator()
     if (typeof window !== 'undefined') {
-      this.transientTimers.forEach((timer) =>
-        window.clearTimeout(timer),
-      )
+      this.transientTimers.forEach((timer) => {
+        window.clearTimeout(timer)
+      })
     }
     this.transientTimers.clear()
 

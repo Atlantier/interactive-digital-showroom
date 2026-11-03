@@ -217,10 +217,10 @@ const EXHIBIT_ORDER = [
   'laser-scan-hologram',
   'particle-morph',
   'plasma-reactor',
-  'photonic-mesh',
-  'orbital-lens',
-  'quantum-lattice',
-  'phase-torus',
+  'ray-bounce-maze',
+  'audio-spectrum-stage',
+  'neural-pulse-sandbox',
+  'gpu-compute-matrix',
 ] as const
 
 type ThemeColorTuple = [
@@ -375,13 +375,13 @@ function ArtifactGeometry({ exhibitId }: { exhibitId: string }) {
       return <icosahedronGeometry args={[0.72, 3]} />
     case 'plasma-reactor':
       return <icosahedronGeometry args={[0.72, 2]} />
-    case 'photonic-mesh':
+    case 'ray-bounce-maze':
       return <icosahedronGeometry args={[0.76, 2]} />
-    case 'orbital-lens':
+    case 'audio-spectrum-stage':
       return <sphereGeometry args={[0.7, 36, 22]} />
-    case 'quantum-lattice':
+    case 'neural-pulse-sandbox':
       return <dodecahedronGeometry args={[0.72, 1]} />
-    case 'phase-torus':
+    case 'gpu-compute-matrix':
       return <torusGeometry args={[0.68, 0.14, 28, 108]} />
     default:
       return <octahedronGeometry args={[0.72, 1]} />
@@ -1054,25 +1054,25 @@ export function OpticalExhibitScene({
             pointerRef={pointerRef}
             mode={mode}
           />
-        ) : exhibit.id === 'photonic-mesh' ? (
+        ) : exhibit.id === 'ray-bounce-maze' ? (
           <RayBounceMazeExhibit
             exhibit={exhibit}
             pointerRef={pointerRef}
             mode={mode}
           />
-        ) : exhibit.id === 'orbital-lens' ? (
+        ) : exhibit.id === 'audio-spectrum-stage' ? (
           <AudioSpectrumStageExhibit
             exhibit={exhibit}
             pointerRef={pointerRef}
             mode={mode}
           />
-        ) : exhibit.id === 'quantum-lattice' ? (
+        ) : exhibit.id === 'neural-pulse-sandbox' ? (
           <NeuralPulseSandboxExhibit
             exhibit={exhibit}
             pointerRef={pointerRef}
             mode={mode}
           />
-        ) : exhibit.id === 'phase-torus' ? (
+        ) : exhibit.id === 'gpu-compute-matrix' ? (
           <GpuComputeMatrixExhibit
             exhibit={exhibit}
             pointerRef={pointerRef}

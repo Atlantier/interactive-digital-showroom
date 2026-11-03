@@ -269,23 +269,23 @@ export function ExhibitPedestal({
             <ReactorOverdriveButton variant="stage" />
           </div>
         ) : null}
-        {exhibit.id === 'photonic-mesh' ? (
+        {exhibit.id === 'ray-bounce-maze' ? (
           <div className="absolute right-2.5 top-2.5 z-20">
             <RayBounceMazeControls variant="stage" />
           </div>
         ) : null}
-        {exhibit.id === 'orbital-lens' ? (
+        {exhibit.id === 'audio-spectrum-stage' ? (
           <div className="absolute right-2.5 top-2.5 z-20 flex flex-col items-end gap-1.5">
             <AudioStageModeSelector variant="stage" />
             <AudioStagePlayButton variant="stage" />
           </div>
         ) : null}
-        {exhibit.id === 'quantum-lattice' ? (
+        {exhibit.id === 'neural-pulse-sandbox' ? (
           <div className="absolute right-2.5 top-2.5 z-20">
             <NeuralInferenceControls variant="stage" />
           </div>
         ) : null}
-        {exhibit.id === 'phase-torus' ? (
+        {exhibit.id === 'gpu-compute-matrix' ? (
           <div className="absolute right-2.5 top-2.5 z-20">
             <GpuComputeModeControls variant="stage" />
           </div>

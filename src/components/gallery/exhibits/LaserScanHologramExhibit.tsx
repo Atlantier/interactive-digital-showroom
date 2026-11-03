@@ -745,7 +745,9 @@ export function LaserScanHologramExhibit({
       modelParts.map((part) => part.geometry),
     )
     return () => {
-      uniqueGeometries.forEach((geometry) => geometry.dispose())
+      uniqueGeometries.forEach((geometry) => {
+        geometry.dispose()
+      })
     }
   }, [modelParts])
 

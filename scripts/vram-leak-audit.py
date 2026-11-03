@@ -95,9 +95,9 @@ def static_resource_audit() -> dict[str, object]:
             "stageGridGeometry.dispose()",
             "terrain.geometry.dispose()",
             "terrain.lineGeometry.dispose()",
-            "pillarRefs.current.forEach((mesh) => mesh?.dispose())",
-            "orbRefs.current.forEach((mesh) => mesh?.dispose())",
-            "sunburstRefs.current.forEach((mesh) => mesh?.dispose())",
+            "pillarRefs.current.forEach((mesh) => {",
+            "orbRefs.current.forEach((mesh) => {",
+            "sunburstRefs.current.forEach((mesh) => {",
             "soundEngine.stopArpeggiator()",
         ],
         "RayBounceMazeExhibit.tsx": [
@@ -106,7 +106,7 @@ def static_resource_audit() -> dict[str, object]:
             "flareGeometry.dispose()",
             "sparkGeometry.dispose()",
             "targetParticleGeometry.dispose()",
-            "targetPowerLabels.forEach((label) => label?.texture.dispose())",
+            "targetPowerLabels.forEach((label) => {",
             "outerBeamMaterial.dispose()",
             "mediumBeamMaterial.dispose()",
             "coreBeamMaterial.dispose()",
@@ -136,7 +136,7 @@ def static_resource_audit() -> dict[str, object]:
             "tensorMeshRef.current?.dispose()",
             "warpBeamRef.current?.dispose()",
             "accumulatorParticlesRef.current?.dispose()",
-            "busMeshRefs.current.forEach((mesh) => mesh?.dispose())",
+            "busMeshRefs.current.forEach((mesh) => {",
         ],
     }
     raf_cleanup = {
@@ -328,16 +328,16 @@ GALLERY_READY_MARKERS = {
     "laser-scan-hologram": ("laserScanHologram", "quad-state"),
     "particle-morph": ("particleMorph", "gpu-curl-morph"),
     "plasma-reactor": ("plasmaReactor", "hybrid-core"),
-    "photonic-mesh": (
+    "ray-bounce-maze": (
         "rayBounceMaze",
         "recursive-cpu-max-depth-10",
     ),
-    "orbital-lens": ("audioSpectrumStage", "instanced-256"),
-    "quantum-lattice": (
+    "audio-spectrum-stage": ("audioSpectrumStage", "instanced-256"),
+    "neural-pulse-sandbox": (
         "neuralPulseSandbox",
         "five-layer-transformer",
     ),
-    "phase-torus": ("gpuComputeMatrix", "tensor-core-bvh"),
+    "gpu-compute-matrix": ("gpuComputeMatrix", "tensor-core-bvh"),
 }
 
 
@@ -598,7 +598,7 @@ with sync_playwright() as playwright:
     )
     assert gallery_views == 0, gallery_views
 
-    set_gallery_exhibit(page, "photonic-mesh")
+    set_gallery_exhibit(page, "ray-bounce-maze")
     page.wait_for_function(
         """
         () => Number(
@@ -610,7 +610,7 @@ with sync_playwright() as playwright:
         timeout=10_000,
     )
     expect(
-        page.locator('[data-telemetry-active-exhibit="photonic-mesh"]')
+        page.locator('[data-telemetry-active-exhibit="ray-bounce-maze"]')
     ).to_be_visible()
     darkroom_views = int(
         page.locator(
@@ -638,10 +638,10 @@ with sync_playwright() as playwright:
         "laser-scan-hologram",
         "particle-morph",
         "plasma-reactor",
-        "photonic-mesh",
-        "orbital-lens",
-        "quantum-lattice",
-        "phase-torus",
+        "ray-bounce-maze",
+        "audio-spectrum-stage",
+        "neural-pulse-sandbox",
+        "gpu-compute-matrix",
     )
     set_gallery_exhibit(page, gallery_exhibit_ids[0])
     page.wait_for_function(

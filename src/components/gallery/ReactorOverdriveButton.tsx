@@ -83,7 +83,9 @@ export function ReactorOverdriveButton({
       )
 
     return () => {
-      timers.forEach((timer) => window.clearTimeout(timer))
+      timers.forEach((timer) => {
+        window.clearTimeout(timer)
+      })
     }
   }, [reactorOverdriveStartedAt])
 

@@ -63,7 +63,9 @@ function readGraphicsRuntimeSnapshot(): GraphicsRuntimeSnapshot {
 }
 
 function emit() {
-  listeners.forEach((listener) => listener())
+  listeners.forEach((listener) => {
+    listener()
+  })
 }
 
 export function getGraphicsRuntimeSnapshot() {

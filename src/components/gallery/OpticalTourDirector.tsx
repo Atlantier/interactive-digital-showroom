@@ -50,10 +50,10 @@ const DOCK_ICONS: Record<GalleryExhibitId, LucideIcon> = {
   'laser-scan-hologram': ScanLine,
   'particle-morph': Orbit,
   'plasma-reactor': Atom,
-  'photonic-mesh': GitFork,
-  'orbital-lens': AudioWaveform,
-  'quantum-lattice': Network,
-  'phase-torus': Cpu,
+  'ray-bounce-maze': GitFork,
+  'audio-spectrum-stage': AudioWaveform,
+  'neural-pulse-sandbox': Network,
+  'gpu-compute-matrix': Cpu,
 }
 
 const DOCK_COLORS = [
@@ -266,9 +266,9 @@ export function OpticalTourDirector() {
           rootMargin: '-18% 0px -18% 0px',
         },
       )
-      pedestals.forEach((pedestal) =>
-        intersectionObserver?.observe(pedestal),
-      )
+      pedestals.forEach((pedestal) => {
+        intersectionObserver?.observe(pedestal)
+      })
       return true
     }
 

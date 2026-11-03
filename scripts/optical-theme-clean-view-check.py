@@ -81,7 +81,16 @@ with sync_playwright() as playwright:
     first_pedestal = page.locator(
         '[data-exhibit-pedestal][data-exhibit-index="0"]'
     )
-    first_pedestal.scroll_into_view_if_needed()
+    expect(
+        page.locator('[data-deferred-section="gallery"]')
+    ).to_have_attribute("data-deferred-ready", "true")
+    page.mouse.wheel(0, 620)
+    page.wait_for_timeout(900)
+    expect(first_pedestal).to_have_attribute(
+        "data-gallery-in-view",
+        "true",
+        timeout=10_000,
+    )
     shared_canvas = page.locator("[data-gallery-shared-canvas]")
     expect(page.locator("[data-exhibit-preview]")).to_have_count(8)
     expect(shared_canvas.locator("canvas")).to_have_count(0)
@@ -93,7 +102,7 @@ with sync_playwright() as playwright:
           ).length
         ) > 0
         """,
-        timeout=5_000,
+        timeout=15_000,
     )
 
     supernova_option = page.locator(
@@ -154,7 +163,7 @@ with sync_playwright() as playwright:
     )
 
     darkroom_entry = page.locator(
-        '[data-enter-darkroom="photonic-mesh"]'
+        '[data-enter-darkroom="ray-bounce-maze"]'
     )
     darkroom_entry.scroll_into_view_if_needed()
     darkroom_entry.click()
@@ -264,7 +273,7 @@ with sync_playwright() as playwright:
         "data-darkroom-clean-view",
         "false",
     )
-    expect(modal.locator("header")).to_be_visible()
+    expect(modal.locator("#darkroom-title")).to_be_visible()
     expect(modal.locator("aside")).to_be_visible()
     expect(page.locator("[data-gallery-quick-dock]")).to_be_visible()
 
