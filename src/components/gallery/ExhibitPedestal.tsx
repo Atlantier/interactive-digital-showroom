@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { useInViewAnimation } from '../../hooks/useInViewAnimation'
+import { useGraphicsRuntime } from '../../hooks/useGraphicsRuntime'
 import { useInterfaceSound } from '../../hooks/useInterfaceSound'
 import {
   formatTranslation,
@@ -66,6 +67,7 @@ export function ExhibitPedestal({
   tourCurrent: boolean
 }) {
   const { t } = useI18n()
+  const graphicsRuntime = useGraphicsRuntime()
   const exhibit = useExhibitParamsStore(
     (state) =>
       state.exhibits.find(
@@ -141,6 +143,12 @@ export function ExhibitPedestal({
   }
 
   const openDarkroom = () => {
+    if (graphicsRuntime.disabled) {
+      document
+        .getElementById('graphics-runtime-fallback')
+        ?.focus()
+      return
+    }
     playSound('navigate')
     stopOpticalTour()
     setActiveExhibitId(exhibit.id)
@@ -332,14 +340,30 @@ export function ExhibitPedestal({
         <button
           type="button"
           data-enter-darkroom={exhibit.id}
+          aria-disabled={graphicsRuntime.disabled}
+          aria-describedby={
+            graphicsRuntime.disabled
+              ? 'graphics-runtime-fallback'
+              : undefined
+          }
           aria-label={`${t.gallery.pedestal.enter}${
             t.gallery.pedestal.enterCompact
           }: ${formatTranslation(
             t.gallery.pedestal.enterAria,
             { exhibit: exhibitCopy.name },
           )}`}
+          title={
+            graphicsRuntime.disabled
+              ? t.graphicsRuntime.darkroomUnavailable
+              : undefined
+          }
           onClick={openDarkroom}
-          className="mt-3 flex h-10 w-full items-center justify-between border border-white/10 bg-white/[0.018] px-3 font-mono text-[11px] text-[var(--text-secondary)] transition-colors hover:border-[var(--vfx-secondary)]/40 hover:bg-[var(--vfx-secondary)]/[0.055] hover:text-frost"
+          className={cn(
+            'mt-3 flex h-10 w-full items-center justify-between border border-white/10 bg-white/[0.018] px-3 font-mono text-[11px] text-[var(--text-secondary)] transition-colors',
+            graphicsRuntime.disabled
+              ? 'cursor-not-allowed opacity-45'
+              : 'hover:border-[var(--vfx-secondary)]/40 hover:bg-[var(--vfx-secondary)]/[0.055] hover:text-frost',
+          )}
         >
           <span>{t.gallery.pedestal.enter}</span>
           <span className="flex items-center gap-2 text-[var(--vfx-secondary)]">

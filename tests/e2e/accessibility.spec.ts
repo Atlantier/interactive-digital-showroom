@@ -24,6 +24,38 @@ test.describe('@a11y accessibility gate', () => {
     await expectNoAccessibilityViolations(page)
   })
 
+  test('announced light show tour has no accessibility violations', async ({
+    page,
+  }) => {
+    await gotoShowroom(page)
+    await page.locator('header nav a[href="#gallery"]').click()
+    await page.locator('[data-gallery-section]').scrollIntoViewIfNeeded()
+    await page.locator('[data-gallery-tour-toggle]').click()
+    await expect(
+      page.locator('[data-optical-tour-announcer]'),
+    ).toContainText('Light show chapter 1 of 8')
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('static recovery mode has no accessibility violations', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem(
+        'node01:graphics-runtime-disabled',
+        JSON.stringify({
+          disabled: true,
+          reason: 'context-loss',
+        }),
+      )
+    })
+    await gotoShowroom(page)
+    await expect(
+      page.locator('[data-graphics-runtime-fallback]'),
+    ).toBeVisible()
+    await expectNoAccessibilityViolations(page)
+  })
+
   test('darkroom and Cinema Clean View have no accessibility violations', async ({
     page,
   }) => {

@@ -489,6 +489,15 @@ export const zh: typeof en = {
       coreFormula: '核心公式',
       chapter: '第 {current} / {total} 章',
       commandSubtitle: '8 座展台 × 6 秒 / 自动高潮触发',
+      announcementChapter:
+        '光学巡礼第 {current} / {total} 章：{exhibit}。',
+      announcementPaused:
+        '光学巡礼已暂停于第 {current} / {total} 章：{exhibit}。',
+      announcementResumed:
+        '光学巡礼已从第 {current} / {total} 章继续：{exhibit}。',
+      announcementClimax:
+        '{exhibit} 的标志性自动高潮已触发。',
+      announcementEnded: '光学巡礼演出已结束。',
     },
     timeScale: '全局时间缩放',
     timeScaleAria: '全局展馆时间缩放',
@@ -926,6 +935,21 @@ export const zh: typeof en = {
     message: '渲染负载持续低于 45 FPS，已切换至平衡画质。',
     details: 'DPR 1.0 / 4,000 粒子 / 后期光效已降级',
     close: '关闭画质提示',
+  },
+  graphicsRuntime: {
+    contextEyebrow: '图形运行时',
+    contextLost: '3D 图形上下文已中断。',
+    contextLostDetail:
+      '浏览器正在尝试自动恢复；你也可以切换到纯静态模式继续浏览。',
+    contextRestored: '3D 图形上下文已恢复。',
+    disable3d: '关闭 3D 并继续浏览',
+    dismiss: '关闭图形状态提示',
+    fallbackEyebrow: '静态恢复模式',
+    fallbackTitle: '3D 渲染已暂停。',
+    fallbackMessage:
+      '全部文字、案例档案、控制项与非 WebGL 预览仍可正常使用。',
+    enable3d: '重新启用 3D 并刷新',
+    darkroomUnavailable: '重新启用 3D 后才能进入交互式暗房。',
   },
   soundSpectrum: {
     aria: '实时音频频谱',

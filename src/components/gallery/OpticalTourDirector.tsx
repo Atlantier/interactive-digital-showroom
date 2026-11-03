@@ -118,6 +118,7 @@ export function OpticalTourDirector() {
   const [viewportExhibitIndex, setViewportExhibitIndex] =
     useState(0)
   const [dockExpanded, setDockExpanded] = useState(false)
+  const [liveAnnouncement, setLiveAnnouncement] = useState('')
   const progressRef = useRef<HTMLSpanElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
   const hudRef = useRef<HTMLDivElement>(null)
@@ -125,7 +126,11 @@ export function OpticalTourDirector() {
   const lastTickRef = useRef(0)
   const lastStepRef = useRef(-1)
   const climaxFiredRef = useRef(false)
+  const lastAnnouncedIndexRef = useRef<number | null>(null)
+  const tourWasActiveRef = useRef(false)
   const currentExhibit = GALLERY_EXHIBITS[opticalTourIndex]
+  const currentExhibitName =
+    t.gallery.exhibits[currentExhibit.id].name
   const activeExhibitIndex = activeExhibitId
     ? GALLERY_EXHIBITS.findIndex(
         (exhibit) => exhibit.id === activeExhibitId,
@@ -144,6 +149,57 @@ export function OpticalTourDirector() {
     !commandPaletteOpen &&
     !cinemaCleanView
   const directorCopy = t.gallery.tourDirector
+
+  useEffect(() => {
+    if (!isTourActive) {
+      if (tourWasActiveRef.current) {
+        setLiveAnnouncement(directorCopy.announcementEnded)
+      }
+      tourWasActiveRef.current = false
+      lastAnnouncedIndexRef.current = null
+      return
+    }
+
+    tourWasActiveRef.current = true
+    if (lastAnnouncedIndexRef.current === opticalTourIndex) {
+      return
+    }
+
+    lastAnnouncedIndexRef.current = opticalTourIndex
+    setLiveAnnouncement(
+      formatTranslation(directorCopy.announcementChapter, {
+        current: opticalTourIndex + 1,
+        total: GALLERY_EXHIBITS.length,
+        exhibit: currentExhibitName,
+      }),
+    )
+  }, [
+    currentExhibitName,
+    directorCopy.announcementChapter,
+    directorCopy.announcementEnded,
+    isTourActive,
+    opticalTourIndex,
+  ])
+
+  useEffect(() => {
+    if (
+      !isTourActive ||
+      opticalTourClimaxExhibitId !== currentExhibit.id
+    ) {
+      return
+    }
+    setLiveAnnouncement(
+      formatTranslation(directorCopy.announcementClimax, {
+        exhibit: currentExhibitName,
+      }),
+    )
+  }, [
+    currentExhibit.id,
+    currentExhibitName,
+    directorCopy.announcementClimax,
+    isTourActive,
+    opticalTourClimaxExhibitId,
+  ])
 
   useEffect(() => {
     const media = window.matchMedia('(min-width: 640px)')
@@ -369,6 +425,19 @@ export function OpticalTourDirector() {
 
   const toggleTourPaused = () => {
     playSound('toggle')
+    const nextPaused = !opticalTourPaused
+    setLiveAnnouncement(
+      formatTranslation(
+        nextPaused
+          ? directorCopy.announcementPaused
+          : directorCopy.announcementResumed,
+        {
+          current: opticalTourIndex + 1,
+          total: GALLERY_EXHIBITS.length,
+          exhibit: currentExhibitName,
+        },
+      ),
+    )
     toggleOpticalTourPaused()
   }
 
@@ -379,6 +448,7 @@ export function OpticalTourDirector() {
 
   const exitTour = () => {
     playSound('navigate')
+    setLiveAnnouncement(directorCopy.announcementEnded)
     stopOpticalTour()
   }
 
@@ -386,11 +456,22 @@ export function OpticalTourDirector() {
 
   return createPortal(
     <>
+      <div
+        data-optical-tour-announcer
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {liveAnnouncement}
+      </div>
       <AnimatePresence>
         {isTourActive && !commandPaletteOpen && !cinemaCleanView ? (
           <motion.div
             ref={hudRef}
             data-optical-tour-hud
+            role="region"
+            aria-label={directorCopy.live}
             data-optical-tour-active="true"
             data-optical-tour-index={opticalTourIndex}
             data-optical-tour-paused={
@@ -467,6 +548,7 @@ export function OpticalTourDirector() {
                 <button
                   type="button"
                   data-optical-tour-pause
+                  aria-pressed={opticalTourPaused}
                   aria-label={
                     opticalTourPaused
                       ? directorCopy.resume

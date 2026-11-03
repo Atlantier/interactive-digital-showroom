@@ -17,8 +17,10 @@ import {
 } from 'react'
 import { Navbar } from './components/layout/Navbar'
 import { CommandPalette } from './components/command/CommandPalette'
+import { GraphicsFallbackNotice } from './components/layout/GraphicsFallbackNotice'
 import { PerformanceQualityNotice } from './components/layout/PerformanceQualityNotice'
 import { PerformanceTelemetryHud } from './components/layout/PerformanceTelemetryHud'
+import { WebGLContextRecoveryNotice } from './components/canvas/WebGLContextRecoveryNotice'
 import { SectionHistoryController } from './components/layout/SectionHistoryController'
 import { VfxPresetSweep } from './components/layout/VfxPresetSweep'
 import { DeferredSection } from './components/layout/DeferredSection'
@@ -33,6 +35,7 @@ import { SHOWROOM_SECTIONS, type SectionId } from './data/sections'
 import { getAccentTheme } from './data/preferences'
 import { getVfxPreset } from './data/vfxPresets'
 import { useInterfaceSound } from './hooks/useInterfaceSound'
+import { useGraphicsRuntime } from './hooks/useGraphicsRuntime'
 import { usePerformanceTelemetry } from './hooks/usePerformanceTelemetry'
 import { useI18n } from './i18n/useI18n'
 import { useGalleryUiStore } from './store/gallery/hooks'
@@ -87,6 +90,29 @@ const FabrikCreature = lazy(() =>
     default: module.FabrikCreature,
   })),
 )
+
+function ArchitectureStaticFallback() {
+  const { t } = useI18n()
+
+  return (
+    <section
+      data-architecture-static-fallback
+      className="relative z-10 flex min-h-[72svh] items-center border-y border-white/[0.07] bg-[#030609] px-5 py-20 sm:px-8 md:px-12"
+    >
+      <div className="mx-auto w-full max-w-3xl border-l border-signal/30 pl-5 sm:pl-8">
+        <p className="font-mono text-[11px] tracking-[0.14em] text-signal">
+          {t.graphicsRuntime.fallbackEyebrow}
+        </p>
+        <h2 className="mt-4 text-3xl text-frost sm:text-5xl">
+          {t.graphicsRuntime.fallbackTitle}
+        </h2>
+        <p className="mt-4 max-w-xl text-base leading-7 text-mist">
+          {t.graphicsRuntime.fallbackMessage}
+        </p>
+      </div>
+    </section>
+  )
+}
 
 function ScrollLink({
   target,
@@ -369,6 +395,8 @@ function Contact() {
 function App() {
   const heroRef = useRef<HTMLElement>(null)
   const [galleryRuntimeReady, setGalleryRuntimeReady] = useState(false)
+  const graphicsRuntime = useGraphicsRuntime()
+  const webglDisabled = graphicsRuntime.disabled
   const setActiveSection = useAppStore((state) => state.setActiveSection)
   const accentTheme = useAppStore((state) => state.accentTheme)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
@@ -446,14 +474,18 @@ function App() {
     <LocalizedTextRoot>
       <SmoothScroll>
         <SectionHistoryController />
-        <SceneCanvas visibilityRef={heroRef} />
+        {webglDisabled ? null : (
+          <SceneCanvas visibilityRef={heroRef} />
+        )}
         <OpticalTourDirector />
         <div className="film-grain pointer-events-none fixed inset-0 z-[5]" />
         <VfxPresetSweep />
         <Navbar />
         <CommandPalette />
+        <GraphicsFallbackNotice />
         <PerformanceQualityNotice />
         <PerformanceTelemetryHud />
+        <WebGLContextRecoveryNotice />
         <main className="relative z-10">
           <Hero sectionRef={heroRef} />
           <Works />
@@ -468,9 +500,13 @@ function App() {
           <DeferredSection
             sectionId="architecture"
             rootMargin="600px 0px"
-            minHeight="300svh"
+            minHeight={webglDisabled ? '72svh' : '300svh'}
           >
-            <ScrollArchitecture3D sectionId={null} />
+            {webglDisabled ? (
+              <ArchitectureStaticFallback />
+            ) : (
+              <ScrollArchitecture3D sectionId={null} />
+            )}
           </DeferredSection>
           <DeferredSection
             sectionId="sandbox"
@@ -489,7 +525,7 @@ function App() {
           <Archive />
           <Contact />
         </main>
-        {galleryRuntimeReady ? (
+        {galleryRuntimeReady && !webglDisabled ? (
           <>
             <Suspense fallback={null}>
               <GallerySharedCanvas />

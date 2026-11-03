@@ -509,6 +509,15 @@ export const en = {
       coreFormula: 'Core equation',
       chapter: 'CHAPTER {current} / {total}',
       commandSubtitle: '8 exhibits × 6 seconds / automatic climax',
+      announcementChapter:
+        'Light show chapter {current} of {total}: {exhibit}.',
+      announcementPaused:
+        'Light show paused at chapter {current} of {total}: {exhibit}.',
+      announcementResumed:
+        'Light show resumed at chapter {current} of {total}: {exhibit}.',
+      announcementClimax:
+        'Automatic climax triggered for {exhibit}.',
+      announcementEnded: 'Light show tour complete.',
     },
     timeScale: 'GLOBAL TIME SCALE',
     timeScaleAria: 'Global gallery time scale',
@@ -949,6 +958,24 @@ export const en = {
       'Sustained render load fell below 45 FPS. Balanced image quality is now active.',
     details: 'DPR 1.0 / 4,000 PARTICLES / POST FX REDUCED',
     close: 'Dismiss image quality notice',
+  },
+  graphicsRuntime: {
+    contextEyebrow: 'GRAPHICS RUNTIME',
+    contextLost:
+      'The 3D graphics context was interrupted.',
+    contextLostDetail:
+      'The browser is attempting to restore it automatically. You can also continue in static mode.',
+    contextRestored:
+      'The 3D graphics context has been restored.',
+    disable3d: 'Disable 3D and continue',
+    dismiss: 'Dismiss graphics status',
+    fallbackEyebrow: 'STATIC RECOVERY MODE',
+    fallbackTitle: '3D rendering is paused.',
+    fallbackMessage:
+      'All text, case files, controls and non-WebGL previews remain available.',
+    enable3d: 'Re-enable 3D and reload',
+    darkroomUnavailable:
+      'Re-enable 3D to enter the interactive darkroom.',
   },
   soundSpectrum: {
     aria: 'Live audio spectrum',

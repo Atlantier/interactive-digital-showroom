@@ -85,6 +85,174 @@ test('defers below-fold modules until their sections approach the viewport', asy
   await errors.assertClean()
 })
 
+test('continues in static mode when WebGL recovery was persisted', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const errors = trackRuntimeErrors(page)
+  await page.addInitScript(() => {
+    window.sessionStorage.setItem(
+      'node01:graphics-runtime-disabled',
+      JSON.stringify({
+        disabled: true,
+        reason: 'render-error',
+      }),
+    )
+  })
+  await gotoShowroom(page)
+
+  await expect(page.locator('[data-scene-canvas]')).toHaveCount(0)
+  const fallback = page.locator(
+    '[data-graphics-runtime-fallback]',
+  )
+  await expect(fallback).toBeVisible()
+
+  await page.locator('header nav a[href="#gallery"]').click()
+  await page.locator('[data-gallery-section]').scrollIntoViewIfNeeded()
+  await expect(
+    page.locator('[data-gallery-shared-canvas]'),
+  ).toHaveCount(0)
+
+  const trigger = page.locator(
+    '[data-enter-darkroom="prism-caustics"]',
+  )
+  await expect(trigger).toHaveAttribute('aria-disabled', 'true')
+  await expect(trigger).toBeDisabled()
+  await trigger.dispatchEvent('click')
+  await expect(
+    page.locator('[data-darkroom-inspector]'),
+  ).toHaveCount(0)
+  await expect(fallback).toBeFocused()
+
+  await page.locator('#architecture').scrollIntoViewIfNeeded()
+  await expect(
+    page.locator('[data-architecture-static-fallback]'),
+  ).toBeVisible()
+  await expect(page.locator('[data-scene-canvas]')).toHaveCount(0)
+  await expect(
+    page.locator('[data-gallery-shared-canvas]'),
+  ).toHaveCount(0)
+
+  await errors.assertClean()
+})
+
+test('announces WebGL context loss and restoration', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  await gotoShowroom(page)
+  await openPrismDarkroom(page)
+
+  const canvas = page.locator(
+    '[data-gallery-shared-canvas] canvas',
+  )
+  const extensionAvailable = await canvas.evaluate((element) => {
+    const target = element as HTMLCanvasElement
+    const context =
+      target.getContext('webgl2') ?? target.getContext('webgl')
+    return Boolean(
+      context?.getExtension('WEBGL_lose_context'),
+    )
+  })
+  expect(extensionAvailable).toBe(true)
+
+  await canvas.evaluate((element) => {
+    const target = element as HTMLCanvasElement
+    const context =
+      target.getContext('webgl2') ?? target.getContext('webgl')
+    const extension =
+      context?.getExtension('WEBGL_lose_context') ?? null
+    ;(
+      window as typeof window & {
+        __webglRecoveryExtension?: WEBGL_lose_context | null
+      }
+    ).__webglRecoveryExtension = extension
+    extension?.loseContext()
+  })
+
+  const notice = page.locator(
+    '[data-webgl-context-recovery]',
+  )
+  await expect(notice).toHaveAttribute(
+    'data-webgl-context-status',
+    'lost',
+  )
+  await expect(notice).toContainText(
+    '3D graphics context was interrupted',
+  )
+
+  await page.evaluate(() => {
+    ;(
+      window as typeof window & {
+        __webglRecoveryExtension?: WEBGL_lose_context | null
+      }
+    ).__webglRecoveryExtension?.restoreContext()
+  })
+  await expect(notice).toHaveAttribute(
+    'data-webgl-context-status',
+    'restored',
+  )
+  await expect(notice).toContainText(
+    '3D graphics context has been restored',
+  )
+
+  await canvas.evaluate((element) => {
+    const target = element as HTMLCanvasElement
+    const context =
+      target.getContext('webgl2') ?? target.getContext('webgl')
+    context
+      ?.getExtension('WEBGL_lose_context')
+      ?.loseContext()
+  })
+  await expect(notice).toHaveAttribute(
+    'data-webgl-context-status',
+    'lost',
+  )
+  await page.locator('[data-webgl-context-disable]').click()
+  await expect(
+    page.locator('[data-graphics-runtime-fallback]'),
+  ).toBeVisible()
+  await expect(page.locator('[data-scene-canvas]')).toHaveCount(0)
+  await expect(
+    page.locator('[data-gallery-shared-canvas]'),
+  ).toHaveCount(0)
+})
+
+test('announces tour chapter, pause, climax and completion', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const errors = trackRuntimeErrors(page)
+  await gotoShowroom(page)
+  await page.locator('header nav a[href="#gallery"]').click()
+  await page.locator('[data-gallery-section]').scrollIntoViewIfNeeded()
+
+  await page.locator('[data-gallery-tour-toggle]').click()
+  const announcer = page.locator(
+    '[data-optical-tour-announcer]',
+  )
+  await expect(announcer).toContainText(
+    'Light show chapter 1 of 8',
+  )
+
+  await page.locator('[data-optical-tour-pause]').click()
+  await expect(announcer).toContainText('Light show paused')
+
+  await page.locator('[data-optical-tour-pause]').click()
+  await expect(announcer).toContainText('Light show resumed')
+
+  await expect(announcer).toContainText(
+    'Automatic climax triggered',
+    { timeout: 5_000 },
+  )
+
+  await page.locator('[data-optical-tour-exit]').click()
+  await expect(announcer).toContainText(
+    'Light show tour complete',
+  )
+  await errors.assertClean()
+})
+
 test('keeps the gallery at zero canvases until the darkroom opens', async ({
   page,
 }) => {
