@@ -1,10 +1,6 @@
+import { diagnosticsEnabled } from '../../../utils/diagnostics'
 import { useFrame, useThree } from '@react-three/fiber'
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  type RefObject,
-} from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { getVfxPreset } from '../../../data/vfxPresets'
 import { useAppStore } from '../../../store/useAppStore'
@@ -13,8 +9,11 @@ import {
   type ExhibitMeta,
   type HologramModel,
 } from '../../../store/useGalleryStore'
-import { getEffectiveGalleryTimeScale } from '../../../utils/motionPreferences'
-import type { GalleryPointerState } from '../OpticalExhibitScene'
+import {
+  getEffectiveGalleryTimeScale,
+  getAmbientMotionTime,
+} from '../../../utils/motionPreferences'
+import type { GalleryPointerState } from '../gallerySceneTypes'
 
 const MAX_SPARKS_HIGH = 180
 const MAX_SPARKS_MEDIUM = 110
@@ -271,12 +270,8 @@ interface HologramPart {
   scale?: Vec3Tuple
 }
 
-function addBarycentricCoordinates(
-  source: THREE.BufferGeometry,
-) {
-  const geometry = source.index
-    ? source.toNonIndexed()
-    : source.clone()
+function addBarycentricCoordinates(source: THREE.BufferGeometry) {
+  const geometry = source.index ? source.toNonIndexed() : source.clone()
   if (geometry !== source) source.dispose()
 
   const position = geometry.getAttribute('position')
@@ -284,15 +279,10 @@ function addBarycentricCoordinates(
   const trianglePattern = [1, 0, 0, 0, 1, 0, 0, 0, 1]
   for (let index = 0; index < position.count; index += 1) {
     barycentric[index * 3] = trianglePattern[(index % 3) * 3]
-    barycentric[index * 3 + 1] =
-      trianglePattern[(index % 3) * 3 + 1]
-    barycentric[index * 3 + 2] =
-      trianglePattern[(index % 3) * 3 + 2]
+    barycentric[index * 3 + 1] = trianglePattern[(index % 3) * 3 + 1]
+    barycentric[index * 3 + 2] = trianglePattern[(index % 3) * 3 + 2]
   }
-  geometry.setAttribute(
-    'aBarycentric',
-    new THREE.BufferAttribute(barycentric, 3),
-  )
+  geometry.setAttribute('aBarycentric', new THREE.BufferAttribute(barycentric, 3))
   geometry.computeVertexNormals()
   return geometry
 }
@@ -303,72 +293,48 @@ function createModelParts(model: HologramModel) {
   if (model === 'cyber-skull') {
     parts.push(
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.IcosahedronGeometry(0.48, 2),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.IcosahedronGeometry(0.48, 2)),
         position: [0, 0.16, 0],
         scale: [1, 0.9, 0.82],
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.DodecahedronGeometry(0.27, 1),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.DodecahedronGeometry(0.27, 1)),
         position: [0, -0.34, 0.14],
         scale: [1.08, 0.56, 0.86],
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.ConeGeometry(0.14, 0.55, 4),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.ConeGeometry(0.14, 0.55, 4)),
         position: [0, 0.61, -0.08],
         rotation: [0, Math.PI / 4, 0],
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.TorusGeometry(0.095, 0.018, 8, 28),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.TorusGeometry(0.095, 0.018, 8, 28)),
         position: [-0.17, 0.12, 0.4],
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.TorusGeometry(0.095, 0.018, 8, 28),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.TorusGeometry(0.095, 0.018, 8, 28)),
         position: [0.17, 0.12, 0.4],
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.BoxGeometry(0.15, 0.24, 0.12),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.BoxGeometry(0.15, 0.24, 0.12)),
         position: [-0.42, -0.01, 0.12],
         rotation: [0, -0.2, -0.18],
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.BoxGeometry(0.15, 0.24, 0.12),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.BoxGeometry(0.15, 0.24, 0.12)),
         position: [0.42, -0.01, 0.12],
         rotation: [0, 0.2, 0.18],
       },
       {
         geometry: addBarycentricCoordinates(
-          new THREE.CylinderGeometry(
-            0.014,
-            0.025,
-            0.35,
-            8,
-          ),
+          new THREE.CylinderGeometry(0.014, 0.025, 0.35, 8),
         ),
         position: [-0.33, 0.5, -0.03],
         rotation: [0, 0, -0.42],
       },
       {
         geometry: addBarycentricCoordinates(
-          new THREE.CylinderGeometry(
-            0.014,
-            0.025,
-            0.35,
-            8,
-          ),
+          new THREE.CylinderGeometry(0.014, 0.025, 0.35, 8),
         ),
         position: [0.33, 0.5, -0.03],
         rotation: [0, 0, 0.42],
@@ -380,14 +346,10 @@ function createModelParts(model: HologramModel) {
     )
     parts.push(
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.TorusGeometry(0.64, 0.085, 12, 96),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.TorusGeometry(0.64, 0.085, 12, 96)),
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.TorusGeometry(0.43, 0.032, 10, 80),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.TorusGeometry(0.43, 0.032, 10, 80)),
         position: [0, 0, 0.025],
       },
       {
@@ -401,11 +363,7 @@ function createModelParts(model: HologramModel) {
       const angle = (index / 12) * Math.PI * 2
       parts.push({
         geometry: bladeGeometry,
-        position: [
-          Math.cos(angle) * 0.34,
-          Math.sin(angle) * 0.34,
-          0.04,
-        ],
+        position: [Math.cos(angle) * 0.34, Math.sin(angle) * 0.34, 0.04],
         rotation: [0, 0, angle + 0.13],
         scale: [1, 1, 1 + (index % 2) * 0.08],
       })
@@ -413,27 +371,19 @@ function createModelParts(model: HologramModel) {
   } else {
     parts.push(
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.TorusGeometry(0.66, 0.035, 12, 96),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.TorusGeometry(0.66, 0.035, 12, 96)),
         rotation: [Math.PI / 2, 0, 0],
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.TorusGeometry(0.52, 0.028, 10, 88),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.TorusGeometry(0.52, 0.028, 10, 88)),
         rotation: [0, Math.PI / 2, 0],
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.TorusGeometry(0.39, 0.022, 8, 72),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.TorusGeometry(0.39, 0.022, 8, 72)),
         rotation: [Math.PI / 3, 0, Math.PI / 4],
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.IcosahedronGeometry(0.22, 2),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.IcosahedronGeometry(0.22, 2)),
         scale: [1, 1.08, 1],
       },
       {
@@ -443,9 +393,7 @@ function createModelParts(model: HologramModel) {
         rotation: [0, 0, Math.PI / 2],
       },
       {
-        geometry: addBarycentricCoordinates(
-          new THREE.TorusGeometry(0.29, 0.012, 6, 64),
-        ),
+        geometry: addBarycentricCoordinates(new THREE.TorusGeometry(0.29, 0.012, 6, 64)),
         position: [0, 0, 0.2],
         rotation: [0.42, 0.2, 0.15],
       },
@@ -480,10 +428,7 @@ function LaserBeam({
   }, [end, start])
 
   return (
-    <group
-      position={segment.midpoint}
-      quaternion={segment.quaternion}
-    >
+    <group position={segment.midpoint} quaternion={segment.quaternion}>
       <mesh>
         <coneGeometry args={[0.09, segment.length, 16, 1, true]} />
         <meshBasicMaterial
@@ -497,9 +442,7 @@ function LaserBeam({
         />
       </mesh>
       <mesh>
-        <cylinderGeometry
-          args={[0.008, 0.012, segment.length, 6, 1, true]}
-        />
+        <cylinderGeometry args={[0.008, 0.012, segment.length, 6, 1, true]} />
         <meshBasicMaterial
           color="#eaffff"
           transparent
@@ -526,27 +469,15 @@ function ScannerGantry({
     <group>
       <mesh position={[-1.08, 0.24, 0]}>
         <boxGeometry args={[0.035, 2.05, 0.035]} />
-        <meshStandardMaterial
-          color="#071216"
-          metalness={0.9}
-          roughness={0.2}
-        />
+        <meshStandardMaterial color="#071216" metalness={0.9} roughness={0.2} />
       </mesh>
       <mesh position={[1.08, 0.24, 0]}>
         <boxGeometry args={[0.035, 2.05, 0.035]} />
-        <meshStandardMaterial
-          color="#071216"
-          metalness={0.9}
-          roughness={0.2}
-        />
+        <meshStandardMaterial color="#071216" metalness={0.9} roughness={0.2} />
       </mesh>
       <mesh position={[0, 1.27, 0]}>
         <boxGeometry args={[2.2, 0.035, 0.035]} />
-        <meshStandardMaterial
-          color="#071216"
-          metalness={0.9}
-          roughness={0.2}
-        />
+        <meshStandardMaterial color="#071216" metalness={0.9} roughness={0.2} />
       </mesh>
 
       <group ref={groupRef}>
@@ -576,32 +507,19 @@ function ScannerGantry({
             </mesh>
             <LaserBeam
               start={corner}
-              end={[
-                corner[0] * 0.06,
-                0,
-                corner[2] * 0.06,
-              ]}
+              end={[corner[0] * 0.06, 0, corner[2] * 0.06]}
               color={index % 2 === 0 ? '#42ffb2' : '#a5ffdf'}
               opacity={0.2 + coherence * 0.48 + gain * 0.08}
             />
           </group>
         ))}
-        <pointLight
-          color="#57ffc2"
-          intensity={4.5 * gain}
-          distance={1.8}
-          decay={2}
-        />
+        <pointLight color="#57ffc2" intensity={4.5 * gain} distance={1.8} decay={2} />
       </group>
     </group>
   )
 }
 
-function VoidMarkerCloud({
-  pointerRef,
-}: {
-  pointerRef: RefObject<GalleryPointerState>
-}) {
+function VoidMarkerCloud({ pointerRef }: { pointerRef: RefObject<GalleryPointerState> }) {
   const pointsRef = useRef<THREE.Points>(null)
   const geometry = useMemo(() => {
     const count = 112
@@ -614,14 +532,10 @@ function VoidMarkerCloud({
       const radial = Math.sqrt(Math.max(0, 1 - y * y))
       positions[index * 3] = Math.cos(angle) * radius * radial
       positions[index * 3 + 1] = y * 0.82
-      positions[index * 3 + 2] =
-        Math.sin(angle) * radius * radial
+      positions[index * 3 + 2] = Math.sin(angle) * radius * radial
     }
     const buffer = new THREE.BufferGeometry()
-    buffer.setAttribute(
-      'position',
-      new THREE.BufferAttribute(positions, 3),
-    )
+    buffer.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     return buffer
   }, [])
 
@@ -630,15 +544,11 @@ function VoidMarkerCloud({
   useFrame((state) => {
     if (!pointsRef.current) return
     const time =
-      state.clock.elapsedTime *
-      getEffectiveGalleryTimeScale(
-        useGalleryStore.getState().timeScale,
-      )
+      getAmbientMotionTime(state.clock.elapsedTime) *
+      getEffectiveGalleryTimeScale(useGalleryStore.getState().timeScale)
     const pointer = pointerRef.current
-    pointsRef.current.rotation.y =
-      time * 0.045 + pointer.u * 0.08
-    pointsRef.current.rotation.x =
-      Math.sin(time * 0.19) * 0.08 + pointer.v * 0.04
+    pointsRef.current.rotation.y = time * 0.045 + pointer.u * 0.08
+    pointsRef.current.rotation.x = Math.sin(time * 0.19) * 0.08 + pointer.v * 0.04
   })
 
   return (
@@ -660,31 +570,24 @@ function VoidMarkerCloud({
 export function LaserScanHologramExhibit({
   exhibit,
   pointerRef,
-  mode = 'pedestal',
 }: {
   exhibit: ExhibitMeta
   pointerRef: RefObject<GalleryPointerState>
-  mode?: 'pedestal' | 'darkroom'
 }) {
   const gl = useThree((state) => state.gl)
-  const performanceTier = useAppStore(
-    (state) => state.performanceTier,
-  )
+  const performanceTier = useAppStore((state) => state.performanceTier)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
   const palette = useMemo(() => getVfxPreset(vfxPreset), [vfxPreset])
   const model = useGalleryStore((state) => state.hologramModel)
-  const glitchPulse = useGalleryStore(
-    (state) => state.hologramGlitchPulse,
-  )
+  const glitchPulse = useGalleryStore((state) => state.hologramGlitchPulse)
   const scanRate = exhibit.params.scanRate ?? 0.72
   const scanWidth = exhibit.params.scanWidth ?? 0.18
   const coherence = exhibit.params.coherence ?? 0.88
   const gain = exhibit.params.gain ?? 1.24
-  const sparkCapacity =
-    performanceTier === 'high'
-      ? MAX_SPARKS_HIGH
-      : MAX_SPARKS_MEDIUM
+  const sparkCapacity = performanceTier === 'high' ? MAX_SPARKS_HIGH : MAX_SPARKS_MEDIUM
   const modelParts = useMemo(() => createModelParts(model), [model])
+  const initialUniformsRef = useRef({ scanWidth, gain, coherence })
+  initialUniformsRef.current = { scanWidth, gain, coherence }
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -694,12 +597,12 @@ export function LaserScanHologramExhibit({
           uTertiary: { value: new THREE.Color(palette.tertiary) },
           uTime: { value: 0 },
           uScanY: { value: -0.8 },
-          uScanDelta: { value: scanWidth },
+          uScanDelta: { value: initialUniformsRef.current.scanWidth },
           uScanDirection: { value: 1 },
           uGlitch: { value: 0 },
           uGlitchSeed: { value: 0 },
-          uGain: { value: gain },
-          uCoherence: { value: coherence },
+          uGain: { value: initialUniformsRef.current.gain },
+          uCoherence: { value: initialUniformsRef.current.coherence },
         },
         vertexShader: hologramVertexShader,
         fragmentShader: hologramFragmentShader,
@@ -708,11 +611,7 @@ export function LaserScanHologramExhibit({
         side: THREE.DoubleSide,
         toneMapped: false,
       }),
-    [
-      palette.primary,
-      palette.secondary,
-      palette.tertiary,
-    ],
+    [palette.primary, palette.secondary, palette.tertiary],
   )
   const modelRef = useRef<THREE.Group>(null)
   const scannerRef = useRef<THREE.Group>(null)
@@ -728,22 +627,14 @@ export function LaserScanHologramExhibit({
   const sparkState = useSparkPool(sparkCapacity)
   const sparkGeometry = useMemo(() => {
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute(
-      'position',
-      new THREE.BufferAttribute(sparkState.positions, 3),
-    )
-    geometry.setAttribute(
-      'color',
-      new THREE.BufferAttribute(sparkState.colors, 3),
-    )
+    geometry.setAttribute('position', new THREE.BufferAttribute(sparkState.positions, 3))
+    geometry.setAttribute('color', new THREE.BufferAttribute(sparkState.colors, 3))
     geometry.setDrawRange(0, sparkCapacity)
     return geometry
   }, [sparkCapacity, sparkState])
 
   useEffect(() => {
-    const uniqueGeometries = new Set(
-      modelParts.map((part) => part.geometry),
-    )
+    const uniqueGeometries = new Set(modelParts.map((part) => part.geometry))
     return () => {
       uniqueGeometries.forEach((geometry) => {
         geometry.dispose()
@@ -770,19 +661,15 @@ export function LaserScanHologramExhibit({
   }, [glitchPulse])
 
   useEffect(() => {
-    const host = gl.domElement.closest<HTMLElement>(
-      '[data-gallery-shared-canvas]',
-    )
+    const host = gl.domElement.closest<HTMLElement>('[data-gallery-shared-canvas]')
     if (!host) return
     hostRef.current = host
     host.dataset.laserScanHologram = 'quad-state'
     host.dataset.hologramModel = model
     host.dataset.hologramScanBeams = '4'
     host.dataset.hologramSparkCapacity = String(sparkCapacity)
-    host.dataset.hologramShaderStates =
-      'void,plasma,wireframe,formed'
-    host.dataset.hologramGlitchPulse =
-      String(glitchPulse)
+    host.dataset.hologramShaderStates = 'void,plasma,wireframe,formed'
+    host.dataset.hologramGlitchPulse = String(glitchPulse)
 
     return () => {
       delete host.dataset.laserScanHologram
@@ -799,10 +686,8 @@ export function LaserScanHologramExhibit({
   }, [gl, glitchPulse, model, sparkCapacity])
 
   useFrame((state, delta) => {
-    const timeScale = getEffectiveGalleryTimeScale(
-      useGalleryStore.getState().timeScale,
-    )
-    const time = state.clock.elapsedTime * timeScale
+    const timeScale = getEffectiveGalleryTimeScale(useGalleryStore.getState().timeScale)
+    const time = getAmbientMotionTime(state.clock.elapsedTime) * timeScale
     const pointer = pointerRef.current
     const manualScan = pointer.active || pointer.dragging
     manualBlendRef.current = THREE.MathUtils.damp(
@@ -811,8 +696,7 @@ export function LaserScanHologramExhibit({
       manualScan ? 18 : 5,
       delta,
     )
-    const automaticScanY =
-      Math.sin(time * scanRate * 1.28) * 0.78
+    const automaticScanY = Math.sin(time * scanRate * 1.28) * 0.78
     const manualScanY = clamp(pointer.v, -1, 1) * 0.78
     const scanY = THREE.MathUtils.lerp(
       automaticScanY,
@@ -830,57 +714,34 @@ export function LaserScanHologramExhibit({
 
     if (time >= nextGlitchAtRef.current) {
       glitchRequestRef.current = true
-      nextGlitchAtRef.current =
-        time +
-        3.1 +
-        (Math.sin(time * 1.73) * 0.5 + 0.5) * 1.8
+      nextGlitchAtRef.current = time + 3.1 + (Math.sin(time * 1.73) * 0.5 + 0.5) * 1.8
     }
     if (glitchRequestRef.current) {
       glitchStartRef.current = time
       glitchRequestRef.current = false
     }
     const glitchAge = time - glitchStartRef.current
-    const glitchEnvelope =
-      glitchAge >= 0 && glitchAge < 0.32
-        ? 1 - glitchAge / 0.32
-        : 0
-    const glitchStrobe =
-      Math.sin(time * 171.0) > -0.28 ? 1 : 0.34
+    const glitchEnvelope = glitchAge >= 0 && glitchAge < 0.32 ? 1 - glitchAge / 0.32 : 0
+    const glitchStrobe = Math.sin(time * 171.0) > -0.28 ? 1 : 0.34
     const glitch = glitchEnvelope * glitchStrobe
-    const glitchSeed =
-      ((Math.floor(time * 36) % 19) / 19 +
-        glitchAge * 0.73) %
-      1
+    const glitchSeed = ((Math.floor(time * 36) % 19) / 19 + glitchAge * 0.73) % 1
 
     if (scannerRef.current) {
       scannerRef.current.position.y = scanY
-      scannerRef.current.position.x =
-        Math.sin(glitchSeed * 31.0) * glitch * 0.05
-      scannerRef.current.position.z =
-        Math.cos(glitchSeed * 19.0) * glitch * 0.025
+      scannerRef.current.position.x = Math.sin(glitchSeed * 31.0) * glitch * 0.05
+      scannerRef.current.position.z = Math.cos(glitchSeed * 19.0) * glitch * 0.025
       scannerRef.current.rotation.y =
-        time * 0.18 +
-        pointer.u * 0.12 +
-        glitch * Math.sin(time * 83.0) * 0.22
+        time * 0.18 + pointer.u * 0.12 + glitch * Math.sin(time * 83.0) * 0.22
     }
 
     if (modelRef.current) {
-      modelEntranceRef.current = Math.min(
-        1,
-        modelEntranceRef.current + delta * 3.2,
-      )
+      modelEntranceRef.current = Math.min(1, modelEntranceRef.current + delta * 3.2)
       const entrance = 1 - (1 - modelEntranceRef.current) ** 3
       modelRef.current.scale.setScalar(0.92 + entrance * 0.08)
-      modelRef.current.rotation.y =
-        time * 0.12 + pointer.u * 0.32
-      modelRef.current.rotation.x =
-        Math.sin(time * 0.24) * 0.08 + pointer.v * 0.16
-      modelRef.current.position.x =
-        glitch *
-        Math.sin(glitchSeed * 47.0) *
-        0.055
-      modelRef.current.position.y =
-        0.12 + Math.sin(time * 0.72) * 0.025
+      modelRef.current.rotation.y = time * 0.12 + pointer.u * 0.32
+      modelRef.current.rotation.x = Math.sin(time * 0.24) * 0.08 + pointer.v * 0.16
+      modelRef.current.position.x = glitch * Math.sin(glitchSeed * 47.0) * 0.055
+      modelRef.current.position.y = 0.12 + Math.sin(time * 0.72) * 0.025
     }
 
     material.uniforms.uTime.value = time
@@ -892,13 +753,7 @@ export function LaserScanHologramExhibit({
     material.uniforms.uGain.value = gain
     material.uniforms.uCoherence.value = coherence
 
-    sparkState.update(
-      delta,
-      time,
-      scanY,
-      scanRate,
-      coherence,
-    )
+    sparkState.update(delta, time, scanY, scanRate, coherence)
     if (sparkState.dirty) {
       sparkGeometry.getAttribute('position').needsUpdate = true
       sparkGeometry.getAttribute('color').needsUpdate = true
@@ -907,32 +762,21 @@ export function LaserScanHologramExhibit({
 
     dataUpdateRef.current += delta
     const host = hostRef.current
-    const ownsLiveTelemetry =
-      host !== null &&
-      (mode === 'darkroom' ||
-        host.dataset.galleryCanvasMode === 'gallery')
-    if (host && ownsLiveTelemetry && dataUpdateRef.current > 0.1) {
+    const ownsLiveTelemetry = host !== null && true
+    if (diagnosticsEnabled && host && ownsLiveTelemetry && dataUpdateRef.current > 0.1) {
       dataUpdateRef.current = 0
       host.dataset.hologramScanY = scanY.toFixed(3)
-      host.dataset.hologramScanDirection = String(
-        scanDirection,
-      )
-      host.dataset.hologramScanMode =
-        manualBlendRef.current > 0.5 ? 'manual' : 'auto'
-      host.dataset.hologramGlitch =
-        glitch > 0.02 ? 'true' : 'false'
+      host.dataset.hologramScanDirection = String(scanDirection)
+      host.dataset.hologramScanMode = manualBlendRef.current > 0.5 ? 'manual' : 'auto'
+      host.dataset.hologramGlitch = glitch > 0.02 ? 'true' : 'false'
     }
   })
 
-  const displayScale = mode === 'darkroom' ? 1.22 : 0.96
+  const displayScale = 1.22
 
   return (
     <group scale={displayScale}>
-      <ScannerGantry
-        groupRef={scannerRef}
-        coherence={coherence}
-        gain={gain}
-      />
+      <ScannerGantry groupRef={scannerRef} coherence={coherence} gain={gain} />
       <VoidMarkerCloud pointerRef={pointerRef} />
       <group ref={modelRef} position={[0, 0.12, 0]}>
         {modelParts.map((part, index) => (
@@ -961,7 +805,7 @@ export function LaserScanHologramExhibit({
       <pointLight
         position={[0, 0.22, 0.66]}
         color={palette.tertiary}
-        intensity={(mode === 'darkroom' ? 8 : 5.2) * gain}
+        intensity={8 * gain}
         distance={3}
         decay={2}
       />
@@ -992,9 +836,7 @@ function useSparkPool(capacity: number) {
         coherence: number,
       ) {
         let changed = false
-        state.accumulator +=
-          delta *
-          (18 + scanRate * 28 + coherence * 10)
+        state.accumulator += delta * (18 + scanRate * 28 + coherence * 10)
         const spawnCount = Math.floor(state.accumulator)
         state.accumulator -= spawnCount
 
@@ -1002,20 +844,14 @@ function useSparkPool(capacity: number) {
           for (let spawn = 0; spawn < spawnCount; spawn += 1) {
             const index = state.cursor
             const offset = index * 3
-            const angle =
-              (index * 2.399963 + time * 0.73) %
-              (Math.PI * 2)
+            const angle = (index * 2.399963 + time * 0.73) % (Math.PI * 2)
             const radius = 0.32 + ((index * 17) % 31) / 90
             state.positions[offset] = Math.cos(angle) * radius
             state.positions[offset + 1] = scanY
-            state.positions[offset + 2] =
-              Math.sin(angle) * radius * 0.72
-            state.velocities[offset] =
-              Math.cos(angle) * (0.18 + (index % 5) * 0.025)
-            state.velocities[offset + 1] =
-              0.16 + ((index * 13) % 23) / 90
-            state.velocities[offset + 2] =
-              Math.sin(angle) * (0.18 + (index % 7) * 0.02)
+            state.positions[offset + 2] = Math.sin(angle) * radius * 0.72
+            state.velocities[offset] = Math.cos(angle) * (0.18 + (index % 5) * 0.025)
+            state.velocities[offset + 1] = 0.16 + ((index * 13) % 23) / 90
+            state.velocities[offset + 2] = Math.sin(angle) * (0.18 + (index % 7) * 0.02)
             const white = index % 4 === 0
             state.colors[offset] = white ? 0.82 : 0.18
             state.colors[offset + 1] = white ? 1 : 1
@@ -1035,12 +871,9 @@ function useSparkPool(capacity: number) {
             changed = true
             continue
           }
-          state.positions[offset] +=
-            state.velocities[offset] * delta
-          state.positions[offset + 1] +=
-            state.velocities[offset + 1] * delta
-          state.positions[offset + 2] +=
-            state.velocities[offset + 2] * delta
+          state.positions[offset] += state.velocities[offset] * delta
+          state.positions[offset + 1] += state.velocities[offset + 1] * delta
+          state.positions[offset + 2] += state.velocities[offset + 2] * delta
           state.velocities[offset + 1] -= delta * 0.18
           changed = true
         }

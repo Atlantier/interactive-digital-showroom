@@ -1,18 +1,18 @@
 import * as THREE from 'three'
 
 export const TAU = Math.PI * 2
-export const GRID_SIZE = 16
+const GRID_SIZE = 16
 export const PILLAR_COUNT = GRID_SIZE * GRID_SIZE
 export const SPOTLIGHT_COUNT = 4
 export const SUNBURST_RINGS = 3
-export const SUNBURST_SEGMENTS = 64
+const SUNBURST_SEGMENTS = 64
 export const SUNBURST_COUNT = SUNBURST_RINGS * SUNBURST_SEGMENTS
 export const SUNBURST_RADII = [0.48, 0.86, 1.23] as const
 export const TERRAIN_COLUMNS = 64
 export const TERRAIN_ROWS = 24
-export const TERRAIN_WIDTH = 2.46
-export const TERRAIN_DEPTH = 2.56
-export const TERRAIN_FRONT_Z = 1.28
+const TERRAIN_WIDTH = 2.46
+const TERRAIN_DEPTH = 2.56
+const TERRAIN_FRONT_Z = 1.28
 export const TERRAIN_INTERVAL = 0.058
 export const SHOCKWAVE_DURATION = 1.18
 export const ZERO_Y = new THREE.Vector3(0, 1, 0)
@@ -36,7 +36,7 @@ export const HIGH_BASE = new THREE.Color('#2b8fce')
 export const HIGH_PEAK = new THREE.Color('#86e7ff')
 export const HIGH_GOLD = new THREE.Color('#ffd47a')
 
-export interface WaveformGeometry {
+interface WaveformGeometry {
   ribbonGeometry: THREE.BufferGeometry
   lineGeometry: THREE.BufferGeometry
   ribbonPositions: Float32Array
@@ -44,14 +44,14 @@ export interface WaveformGeometry {
   segments: number
 }
 
-export interface SunburstGrid {
+interface SunburstGrid {
   positions: Float32Array
   angles: Float32Array
   radii: Float32Array
   groups: number[][]
 }
 
-export interface SpectrogramTerrain {
+interface SpectrogramTerrain {
   geometry: THREE.BufferGeometry
   lineGeometry: THREE.BufferGeometry
   positionValues: Float32Array

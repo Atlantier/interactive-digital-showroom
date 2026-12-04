@@ -2,12 +2,15 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Gauge, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { useI18n } from '../../i18n/useI18n'
+import { useTopModalLevel } from '../../hooks/useModalLayer'
 import { useGalleryUiStore } from '../../store/gallery/hooks'
 import { useAppStore } from '../../store/useAppStore'
 
 export function PerformanceQualityNotice() {
   const { t } = useI18n()
   const visible = useAppStore((state) => state.qualityNoticeVisible)
+  const telemetryOpen = useAppStore((state) => state.telemetryOpen)
+  const topLayer = useTopModalLevel()
   const tourActive = useGalleryUiStore(
     (state) => state.isTourActive,
   )
@@ -25,7 +28,7 @@ export function PerformanceQualityNotice() {
 
   return (
     <AnimatePresence>
-      {visible && !tourActive && !cinemaCleanView ? (
+      {visible && topLayer === 0 && !telemetryOpen && !tourActive && !cinemaCleanView ? (
         <motion.div
           data-performance-quality-notice
           role="status"

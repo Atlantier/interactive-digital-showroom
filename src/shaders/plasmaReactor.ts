@@ -1,5 +1,5 @@
 // Shared GLSL programs for the Plasma Reactor exhibit.
-export const PLASMA_NOISE_GLSL = /* glsl */ `
+const PLASMA_NOISE_GLSL = /* glsl */ `
   float hash31(vec3 point) {
     point = fract(point * 0.1031);
     point += dot(point, point.yzx + 33.33);

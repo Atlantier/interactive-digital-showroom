@@ -1,11 +1,6 @@
 import { MeshTransmissionMaterial } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  type RefObject,
-} from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { getVfxPreset } from '../../../data/vfxPresets'
 import { useAppStore } from '../../../store/useAppStore'
@@ -14,15 +9,16 @@ import {
   type ExhibitMeta,
   type PrismShape,
 } from '../../../store/useGalleryStore'
-import { getEffectiveGalleryTimeScale } from '../../../utils/motionPreferences'
+import {
+  getEffectiveGalleryTimeScale,
+  getAmbientMotionTime,
+} from '../../../utils/motionPreferences'
 import { wavelengthToCss } from '../../../utils/optics'
-import type { GalleryPointerState } from '../OpticalExhibitScene'
+import type { GalleryPointerState } from '../gallerySceneTypes'
 
 const CRYSTAL_IOR = 2.4
 const CRYSTAL_CHROMATIC_ABERRATION = 0.8
-const SPECTRAL_WAVELENGTHS = [
-  680, 620, 580, 530, 490, 450, 410,
-] as const
+const SPECTRAL_WAVELENGTHS = [680, 620, 580, 530, 490, 450, 410] as const
 const SPECTRAL_COLORS = SPECTRAL_WAVELENGTHS.map((wavelength) =>
   wavelengthToCss(wavelength),
 )
@@ -211,14 +207,7 @@ function clamp(value: number, min: number, max: number) {
 
 function createCrystalGeometry(shape: PrismShape) {
   if (shape === 'prism') {
-    return new THREE.CylinderGeometry(
-      0.5,
-      0.58,
-      1.04,
-      3,
-      1,
-      false,
-    )
+    return new THREE.CylinderGeometry(0.5, 0.58, 1.04, 3, 1, false)
   }
   if (shape === 'octahedron') {
     return new THREE.OctahedronGeometry(0.66, 0)
@@ -257,21 +246,9 @@ function BeamSegment({
   }, [end, start])
 
   return (
-    <group
-      position={segment.midpoint}
-      quaternion={segment.quaternion}
-    >
+    <group position={segment.midpoint} quaternion={segment.quaternion}>
       <mesh>
-        <cylinderGeometry
-          args={[
-            width * 0.62,
-            width,
-            segment.length,
-            12,
-            1,
-            true,
-          ]}
-        />
+        <cylinderGeometry args={[width * 0.62, width, segment.length, 12, 1, true]} />
         <meshBasicMaterial
           color={color}
           transparent
@@ -283,14 +260,7 @@ function BeamSegment({
       </mesh>
       <mesh>
         <cylinderGeometry
-          args={[
-            width * 0.16,
-            width * 0.22,
-            segment.length,
-            8,
-            1,
-            true,
-          ]}
+          args={[width * 0.16, width * 0.22, segment.length, 8, 1, true]}
         />
         <meshBasicMaterial
           color={color}
@@ -305,35 +275,20 @@ function BeamSegment({
   )
 }
 
-function createSpectralBeams(
-  dispersion: number,
-  incidence: number,
-  power: number,
-  mode: 'pedestal' | 'darkroom',
-) {
+function createSpectralBeams(dispersion: number, incidence: number, power: number) {
   const dispersionRatio = clamp(dispersion / 2.4, 0, 1)
-  const fanHalfAngle =
-    0.17 +
-    dispersionRatio * 0.3 +
-    Math.max(0, incidence - 10) * 0.0022
-  const centerAngle =
-    THREE.MathUtils.degToRad(incidence - 42) * 0.2
-  const beamLength = mode === 'darkroom' ? 1.7 : 1.54
+  const fanHalfAngle = 0.17 + dispersionRatio * 0.3 + Math.max(0, incidence - 10) * 0.0022
+  const centerAngle = THREE.MathUtils.degToRad(incidence - 42) * 0.2
+  const beamLength = 1.7
   const beams = SPECTRAL_COLORS.map((color, index): SpectralBeam => {
     const ratio = (index - 3) / 3
     const angle = centerAngle + ratio * fanHalfAngle
     const depth = ratio * 0.13
     return {
       color,
-      end: [
-        Math.cos(angle) * beamLength,
-        Math.sin(angle) * beamLength,
-        depth,
-      ],
+      end: [Math.cos(angle) * beamLength, Math.sin(angle) * beamLength, depth],
       index,
-      opacity:
-        (0.56 + power * 0.22) *
-        (1 - Math.abs(ratio) * 0.12),
+      opacity: (0.56 + power * 0.22) * (1 - Math.abs(ratio) * 0.12),
     }
   })
 
@@ -365,10 +320,8 @@ function SpectralDust({
     beams.forEach((beam, beamIndex) => {
       const color = new THREE.Color(beam.color)
       for (let index = 0; index < SPECTRAL_DUST_PER_BEAM; index += 1) {
-        const particleIndex =
-          beamIndex * SPECTRAL_DUST_PER_BEAM + index
-        const seed =
-          ((particleIndex * 47 + beamIndex * 17) % 101) / 101
+        const particleIndex = beamIndex * SPECTRAL_DUST_PER_BEAM + index
+        const seed = ((particleIndex * 47 + beamIndex * 17) % 101) / 101
         const travel = 0.12 + seed * 0.82
         const offset = particleIndex * 3
         positions[offset] = beam.end[0] * travel
@@ -382,18 +335,9 @@ function SpectralDust({
     })
 
     const buffer = new THREE.BufferGeometry()
-    buffer.setAttribute(
-      'position',
-      new THREE.BufferAttribute(positions, 3),
-    )
-    buffer.setAttribute(
-      'color',
-      new THREE.BufferAttribute(colors, 3),
-    )
-    buffer.setAttribute(
-      'aSeed',
-      new THREE.BufferAttribute(seeds, 1),
-    )
+    buffer.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    buffer.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    buffer.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1))
     return buffer
   }, [beams])
 
@@ -408,10 +352,8 @@ function SpectralDust({
   useFrame((state) => {
     if (!materialRef.current) return
     materialRef.current.uniforms.uTime.value =
-      state.clock.elapsedTime *
-      getEffectiveGalleryTimeScale(
-        useGalleryStore.getState().timeScale,
-      )
+      getAmbientMotionTime(state.clock.elapsedTime) *
+      getEffectiveGalleryTimeScale(useGalleryStore.getState().timeScale)
   })
 
   return (
@@ -440,17 +382,17 @@ function SpectralFan({
   exit,
   beams,
   beamLength,
-  mode,
+
   totalInternalReflection,
 }: {
   groupRef: RefObject<THREE.Group | null>
   exit: readonly [number, number, number]
   beams: readonly SpectralBeam[]
   beamLength: number
-  mode: 'pedestal' | 'darkroom'
+
   totalInternalReflection: boolean
 }) {
-  const screenHeight = mode === 'darkroom' ? 2.45 : 1.9
+  const screenHeight = 2.45
 
   return (
     <group ref={groupRef} position={exit}>
@@ -508,7 +450,7 @@ function SpectralFan({
               <BeamSegment
                 start={[0, 0, 0]}
                 end={end}
-                width={mode === 'darkroom' ? 0.042 : 0.034}
+                width={0.042}
                 color={color}
                 opacity={opacity}
               />
@@ -579,16 +521,12 @@ function TotalInternalReflectionPath({
 export function PrismCausticsExhibit({
   exhibit,
   pointerRef,
-  mode = 'pedestal',
 }: {
   exhibit: ExhibitMeta
   pointerRef: RefObject<GalleryPointerState>
-  mode?: 'pedestal' | 'darkroom'
 }) {
   const gl = useThree((state) => state.gl)
-  const performanceTier = useAppStore(
-    (state) => state.performanceTier,
-  )
+  const performanceTier = useAppStore((state) => state.performanceTier)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
   const shape = useGalleryStore((state) => state.prismShape)
   const palette = useMemo(() => getVfxPreset(vfxPreset), [vfxPreset])
@@ -596,62 +534,30 @@ export function PrismCausticsExhibit({
   const incidence = exhibit.params.incidence ?? 18
   const refractiveIndex = exhibit.params.ior ?? CRYSTAL_IOR
   const beamPower = exhibit.params.beamPower ?? 1.2
-  const displayScale = mode === 'darkroom' ? 1.23 : 0.94
+  const displayScale = 1.23
   const incidenceRadians = THREE.MathUtils.degToRad(incidence)
-  const criticalAngleRadians = Math.asin(
-    clamp(1 / refractiveIndex, 0, 1),
-  )
-  const criticalAngleDegrees =
-    THREE.MathUtils.radToDeg(criticalAngleRadians)
-  const totalInternalReflection =
-    incidenceRadians > criticalAngleRadians
-  const emitterY = clamp(
-    Math.tan(incidenceRadians) * 0.54,
-    -0.48,
-    0.62,
-  )
-  const entryY = clamp(
-    emitterY * 0.49 + 0.015,
-    -0.23,
-    0.23,
-  )
-  const entry = useMemo(
-    () => [-0.49, entryY, 0.035] as const,
-    [entryY],
-  )
+  const criticalAngleRadians = Math.asin(clamp(1 / refractiveIndex, 0, 1))
+  const criticalAngleDegrees = THREE.MathUtils.radToDeg(criticalAngleRadians)
+  const totalInternalReflection = incidenceRadians > criticalAngleRadians
+  const emitterY = clamp(Math.tan(incidenceRadians) * 0.54, -0.48, 0.62)
+  const entryY = clamp(emitterY * 0.49 + 0.015, -0.23, 0.23)
+  const entry = useMemo(() => [-0.49, entryY, 0.035] as const, [entryY])
   const exit = useMemo(() => [0.46, 0.045, 0.02] as const, [])
-  const emitter = useMemo(
-    () => [-1.56, emitterY, 0.035] as const,
-    [emitterY],
-  )
-  const emitterAngle = Math.atan2(
-    entryY - emitterY,
-    entry[0] - emitter[0],
-  )
+  const emitter = useMemo(() => [-1.56, emitterY, 0.035] as const, [emitterY])
+  const emitterAngle = Math.atan2(entryY - emitterY, entry[0] - emitter[0])
   const spectralGeometry = useMemo(
-    () =>
-      createSpectralBeams(
-        dispersion,
-        incidence,
-        beamPower,
-        mode,
-      ),
-    [beamPower, dispersion, incidence, mode],
+    () => createSpectralBeams(dispersion, incidence, beamPower),
+    [beamPower, dispersion, incidence],
   )
-  const crystalGeometry = useMemo(
-    () => createCrystalGeometry(shape),
-    [shape],
-  )
+  const crystalGeometry = useMemo(() => createCrystalGeometry(shape), [shape])
   const crystalRef = useRef<THREE.Group>(null)
   const fanRef = useRef<THREE.Group>(null)
   const causticsMaterialRef = useRef<THREE.ShaderMaterial>(null)
   const plasmaLightRef = useRef<THREE.PointLight>(null)
   const emitterLightRef = useRef<THREE.PointLight>(null)
   const spectralLightsRef = useRef<THREE.Group>(null)
-  const crystalWireMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
-  const tirShellMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
+  const crystalWireMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
+  const tirShellMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
   const tirBurstRef = useRef<THREE.Group>(null)
   const causticsUniforms = useMemo(
     () => ({
@@ -659,15 +565,13 @@ export function PrismCausticsExhibit({
       uDispersion: { value: dispersion },
       uIncidence: { value: incidence },
       uPower: {
-        value:
-          beamPower *
-          (mode === 'darkroom' ? 1.35 : 1),
+        value: beamPower * 1.35,
       },
       uRotation: { value: new THREE.Vector3() },
       uTintA: { value: new THREE.Color(palette.primary) },
       uTintB: { value: new THREE.Color(palette.secondary) },
     }),
-    [beamPower, dispersion, incidence, mode, palette],
+    [beamPower, dispersion, incidence, palette],
   )
 
   useEffect(
@@ -685,25 +589,18 @@ export function PrismCausticsExhibit({
   )
 
   useEffect(() => {
-    const host = gl.domElement.closest<HTMLElement>(
-      '[data-gallery-shared-canvas]',
-    )
+    const host = gl.domElement.closest<HTMLElement>('[data-gallery-shared-canvas]')
     if (!host) return
 
     host.dataset.prismCaustics = 'voronoi-rgb'
     host.dataset.prismShape = shape
-    host.dataset.prismSpectralBeams = String(
-      SPECTRAL_WAVELENGTHS.length,
-    )
+    host.dataset.prismSpectralBeams = String(SPECTRAL_WAVELENGTHS.length)
     host.dataset.prismSpectralDust = String(
       SPECTRAL_WAVELENGTHS.length * SPECTRAL_DUST_PER_BEAM,
     )
     host.dataset.prismReceiverScreen = 'curved'
-    host.dataset.prismTir = totalInternalReflection
-      ? 'true'
-      : 'false'
-    host.dataset.prismCriticalAngle =
-      criticalAngleDegrees.toFixed(1)
+    host.dataset.prismTir = totalInternalReflection ? 'true' : 'false'
+    host.dataset.prismCriticalAngle = criticalAngleDegrees.toFixed(1)
     host.dataset.prismDispersion = dispersion.toFixed(2)
     host.dataset.prismIncidence = incidence.toFixed(1)
 
@@ -718,40 +615,22 @@ export function PrismCausticsExhibit({
       delete host.dataset.prismDispersion
       delete host.dataset.prismIncidence
     }
-  }, [
-    criticalAngleDegrees,
-    dispersion,
-    gl,
-    incidence,
-    shape,
-    totalInternalReflection,
-  ])
+  }, [criticalAngleDegrees, dispersion, gl, incidence, shape, totalInternalReflection])
 
   useFrame((state) => {
-    const timeScale = getEffectiveGalleryTimeScale(
-      useGalleryStore.getState().timeScale,
-    )
-    const time = state.clock.elapsedTime * timeScale
+    const timeScale = getEffectiveGalleryTimeScale(useGalleryStore.getState().timeScale)
+    const time = getAmbientMotionTime(state.clock.elapsedTime) * timeScale
     const pointer = pointerRef.current
     const crystal = crystalRef.current
 
     if (crystal) {
-      crystal.rotation.x =
-        Math.sin(time * 0.23) * 0.23 +
-        pointer.v * (mode === 'darkroom' ? 0.42 : 0.55)
-      crystal.rotation.y =
-        time * 0.26 +
-        pointer.u * (mode === 'darkroom' ? 0.38 : 0.5)
-      crystal.rotation.z =
-        Math.sin(time * 0.17) * 0.16 +
-        (pointer.dragging ? 0.08 : 0)
-      crystal.position.y =
-        0.09 + Math.sin(time * 0.72) * 0.045
+      crystal.rotation.x = Math.sin(time * 0.23) * 0.23 + pointer.v * 0.42
+      crystal.rotation.y = time * 0.26 + pointer.u * 0.38
+      crystal.rotation.z = Math.sin(time * 0.17) * 0.16 + (pointer.dragging ? 0.08 : 0)
+      crystal.position.y = 0.09 + Math.sin(time * 0.72) * 0.045
       const burst = totalInternalReflection ? 1 : 0
       crystal.scale.setScalar(
-        1 +
-          Math.sin(time * 1.8) * 0.012 +
-          burst * (0.025 + Math.sin(time * 7.2) * 0.018),
+        1 + Math.sin(time * 1.8) * 0.012 + burst * (0.025 + Math.sin(time * 7.2) * 0.018),
       )
     }
 
@@ -773,20 +652,16 @@ export function PrismCausticsExhibit({
       uniforms.uTime.value = time
       uniforms.uDispersion.value = dispersion
       uniforms.uIncidence.value = incidence
-      uniforms.uPower.value =
-        beamPower *
-        (mode === 'darkroom' ? 1.35 : 1) *
-        (totalInternalReflection ? 2.5 : 1)
+      uniforms.uPower.value = beamPower * 1.35 * (totalInternalReflection ? 2.5 : 1)
       if (crystal) {
-        const rotationUniform =
-          uniforms.uRotation.value as THREE.Vector3
+        const rotationUniform = uniforms.uRotation.value as THREE.Vector3
         rotationUniform.copy(crystal.rotation)
       }
     }
 
     if (plasmaLightRef.current) {
       plasmaLightRef.current.intensity =
-        (mode === 'darkroom' ? 14 : 9) *
+        14 *
         beamPower *
         (0.78 + Math.sin(time * 3.7) * 0.16) *
         (totalInternalReflection ? 2.8 : 1)
@@ -796,17 +671,15 @@ export function PrismCausticsExhibit({
         7.5 * beamPower * (0.9 + Math.sin(time * 5.2) * 0.08)
     }
     if (spectralLightsRef.current) {
-      spectralLightsRef.current.children.forEach(
-        (child, index) => {
-          if (child instanceof THREE.PointLight) {
-            child.intensity =
-              (3.5 + index * 0.18) *
-              beamPower *
-              (0.86 + Math.sin(time * 2.4 + index) * 0.12) *
-              (totalInternalReflection ? 0.18 : 1)
-          }
-        },
-      )
+      spectralLightsRef.current.children.forEach((child, index) => {
+        if (child instanceof THREE.PointLight) {
+          child.intensity =
+            (3.5 + index * 0.18) *
+            beamPower *
+            (0.86 + Math.sin(time * 2.4 + index) * 0.12) *
+            (totalInternalReflection ? 0.18 : 1)
+        }
+      })
     }
     if (crystalWireMaterialRef.current) {
       crystalWireMaterialRef.current.opacity = THREE.MathUtils.lerp(
@@ -816,28 +689,21 @@ export function PrismCausticsExhibit({
       )
     }
     if (tirShellMaterialRef.current) {
-      tirShellMaterialRef.current.opacity =
-        totalInternalReflection
-          ? 0.13 + Math.sin(time * 6.4) * 0.055
-          : 0
+      tirShellMaterialRef.current.opacity = totalInternalReflection
+        ? 0.13 + Math.sin(time * 6.4) * 0.055
+        : 0
     }
     if (tirBurstRef.current) {
       tirBurstRef.current.visible = totalInternalReflection
       tirBurstRef.current.rotation.x = time * 0.62
       tirBurstRef.current.rotation.y = -time * 0.88
-      tirBurstRef.current.scale.setScalar(
-        1 + Math.sin(time * 4.8) * 0.055,
-      )
+      tirBurstRef.current.scale.setScalar(1 + Math.sin(time * 4.8) * 0.055)
     }
   })
 
   return (
     <group scale={displayScale}>
-      <mesh
-        position={[0, -0.715, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        renderOrder={-1}
-      >
+      <mesh position={[0, -0.715, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={-1}>
         <planeGeometry args={[2.9, 1.68]} />
         <shaderMaterial
           ref={causticsMaterialRef}
@@ -877,9 +743,7 @@ export function PrismCausticsExhibit({
             backsideThickness={0.22}
             samples={performanceTier === 'high' ? 6 : 2}
             resolution={performanceTier === 'high' ? 512 : 128}
-            backsideResolution={
-              performanceTier === 'high' ? 256 : 64
-            }
+            backsideResolution={performanceTier === 'high' ? 256 : 64}
             side={THREE.DoubleSide}
             toneMapped={false}
           />
@@ -947,24 +811,14 @@ export function PrismCausticsExhibit({
         </mesh>
       </group>
 
-      <group
-        position={emitter}
-        rotation={[0, 0, emitterAngle]}
-      >
+      <group position={emitter} rotation={[0, 0, emitterAngle]}>
         <mesh rotation={[0, 0, Math.PI / 2]}>
           <cylinderGeometry args={[0.11, 0.14, 0.5, 16]} />
-          <meshStandardMaterial
-            color="#071116"
-            metalness={0.82}
-            roughness={0.22}
-          />
+          <meshStandardMaterial color="#071116" metalness={0.82} roughness={0.22} />
         </mesh>
         <mesh position={[0.27, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
           <cylinderGeometry args={[0.055, 0.075, 0.1, 16]} />
-          <meshBasicMaterial
-            color="#efffff"
-            toneMapped={false}
-          />
+          <meshBasicMaterial color="#efffff" toneMapped={false} />
         </mesh>
         <pointLight
           ref={emitterLightRef}
@@ -978,16 +832,12 @@ export function PrismCausticsExhibit({
       <BeamSegment
         start={emitter}
         end={entry}
-        width={mode === 'darkroom' ? 0.07 : 0.055}
+        width={0.07}
         color="#f2ffff"
         opacity={0.92}
       />
       {totalInternalReflection ? (
-        <TotalInternalReflectionPath
-          entry={entry}
-          entryY={entryY}
-          power={beamPower}
-        />
+        <TotalInternalReflectionPath entry={entry} entryY={entryY} power={beamPower} />
       ) : (
         <>
           <BeamSegment
@@ -1020,7 +870,6 @@ export function PrismCausticsExhibit({
         exit={exit}
         beams={spectralGeometry.beams}
         beamLength={spectralGeometry.beamLength}
-        mode={mode}
         totalInternalReflection={totalInternalReflection}
       />
       <SpectralDust
@@ -1056,14 +905,14 @@ export function PrismCausticsExhibit({
       <pointLight
         position={[0, 0.72, 0.86]}
         color={palette.secondary}
-        intensity={mode === 'darkroom' ? 7 : 4.2}
+        intensity={7}
         distance={3.4}
         decay={2}
       />
       <spotLight
         position={[0.2, 2.1, 1.2]}
         color="#f5ffff"
-        intensity={mode === 'darkroom' ? 13 : 8}
+        intensity={13}
         angle={0.38}
         penumbra={0.88}
         distance={5.4}

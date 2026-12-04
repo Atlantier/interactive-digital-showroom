@@ -56,6 +56,9 @@ export interface FABRIKResult {
 export const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value))
 
+export const physicsFrameDelta = (elapsedMs: number) =>
+  clamp(elapsedMs / 1_000, 1 / 240, 0.12)
+
 export const damp = (
   current: number,
   target: number,
@@ -148,10 +151,12 @@ export function solveFABRIK(
   const targetDeltaX = target.x - rootX
   const targetDeltaY = target.y - rootY
   const targetDistance = Math.hypot(targetDeltaX, targetDeltaY)
-  const inverseTargetDistance =
-    targetDistance > 0.0001 ? 1 / targetDistance : 0
-  const directionX = targetDeltaX * inverseTargetDistance
-  const directionY = targetDeltaY * inverseTargetDistance
+  const first = joints[1] ?? joints[0]
+  const axisX = targetDistance > 0.0001 ? targetDeltaX : first.x - rootX
+  const axisY = targetDistance > 0.0001 ? targetDeltaY : first.y - rootY
+  const axisLength = Math.hypot(axisX, axisY)
+  const directionX = axisLength > 0.0001 ? axisX / axisLength : 1
+  const directionY = axisLength > 0.0001 ? axisY / axisLength : 0
   const clampedDistance = clamp(
     targetDistance,
     minimumReach,
@@ -159,7 +164,8 @@ export function solveFABRIK(
   )
   const effectiveTargetX = rootX + directionX * clampedDistance
   const effectiveTargetY = rootY + directionY * clampedDistance
-  const reachable = targetDistance <= totalLength + tolerance
+  const reachable =
+    targetDistance >= minimumReach - tolerance && targetDistance <= totalLength + tolerance
 
   if (targetDistance >= totalLength - tolerance) {
     joints[0].x = rootX
@@ -250,7 +256,12 @@ export function solveFABRIK(
     iterations += 1
   }
 
-  return { iterations, error, reachable }
+  const endpoint = joints[joints.length - 1]
+  return {
+    iterations,
+    error: Math.hypot(endpoint.x - target.x, endpoint.y - target.y),
+    reachable,
+  }
 }
 
 /**

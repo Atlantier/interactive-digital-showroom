@@ -12,13 +12,12 @@ export function SectionHistoryController() {
     if (!lenis) return
 
     let scheduledFrame = 0
-    const syncFromLocation = () => {
-      const sectionId = getSectionIdFromHash(
-        window.location.hash,
-      )
+    const syncFromLocation = (event?: Event) => {
+      window.cancelAnimationFrame(scheduledFrame)
+      const { hash } = window.location
+      const sectionId = getSectionIdFromHash(hash) ?? (!hash && event ? 'home' : null)
       if (!sectionId) return
 
-      window.cancelAnimationFrame(scheduledFrame)
       scheduledFrame = window.requestAnimationFrame(() => {
         navigateToSection(sectionId, {
           history: 'none',

@@ -654,7 +654,6 @@ export function VolumetricStageLights({
   const {
     definitions,
     beamMeshes,
-    beamGeometries,
     beamMaterials,
     beamOrigins,
     beamDirections,
@@ -693,6 +692,7 @@ export function VolumetricStageLights({
     }
 
     const resource = volumetricSystem
+    const { beamMeshes, beamGeometries, beamMaterials, dustPoints, dustGeometry, dustMaterial } = resource
     return () => {
       const timer = window.setTimeout(() => {
         for (let index = 0; index < beamMeshes.length; index += 1) {
@@ -714,8 +714,8 @@ export function VolumetricStageLights({
   useFrame((state, delta) => {
     const transient = readTransientState()
     const audioEnergy = soundEngine.readEnergyEnvelope()
-    const time = state.clock.elapsedTime
-    const motionScale = reducedMotion ? 0.18 : 1
+    const time = reducedMotion ? 0 : state.clock.elapsedTime
+    const motionScale = reducedMotion ? 0 : 1
     const pointerX =
       transient.pointerActive ? transient.pointer.x : 0
     const pointerY =

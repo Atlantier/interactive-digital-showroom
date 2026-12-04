@@ -1,12 +1,10 @@
-export const GRAPHICS_RUNTIME_STORAGE_KEY =
-  'node01:graphics-runtime-disabled'
+import { useGalleryStore } from '../store/useGalleryStore'
+import { stopAudioPlayback } from './audioPlayback'
+const GRAPHICS_RUNTIME_STORAGE_KEY = 'node01:graphics-runtime-disabled'
 
-export type GraphicsFallbackReason =
-  | 'render-error'
-  | 'context-loss'
-  | 'manual'
+type GraphicsFallbackReason = 'render-error' | 'context-loss' | 'manual'
 
-export interface GraphicsRuntimeSnapshot {
+interface GraphicsRuntimeSnapshot {
   disabled: boolean
   reason: GraphicsFallbackReason | null
 }
@@ -54,8 +52,7 @@ export function parseGraphicsRuntimeSnapshot(
 function readGraphicsRuntimeSnapshot(): GraphicsRuntimeSnapshot {
   try {
     return parseGraphicsRuntimeSnapshot(
-      getSessionStorage()?.getItem(GRAPHICS_RUNTIME_STORAGE_KEY) ??
-        null,
+      getSessionStorage()?.getItem(GRAPHICS_RUNTIME_STORAGE_KEY) ?? null,
     )
   } catch {
     return DEFAULT_SNAPSHOT
@@ -77,9 +74,7 @@ export function subscribeGraphicsRuntime(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-export function disable3D(
-  reason: GraphicsFallbackReason = 'manual',
-) {
+export function disable3D(reason: GraphicsFallbackReason = 'manual') {
   const storage = getSessionStorage()
   let persisted = false
 
@@ -93,6 +88,10 @@ export function disable3D(
     persisted = false
   }
 
+  const gallery = useGalleryStore.getState()
+  gallery.stopOpticalTour()
+  gallery.setActiveExhibitId(null)
+  stopAudioPlayback()
   snapshot = { disabled: true, reason }
   emit()
   return persisted
@@ -106,8 +105,4 @@ export function enable3D() {
   }
   snapshot = DEFAULT_SNAPSHOT
   emit()
-}
-
-export function is3DDisabled() {
-  return snapshot.disabled
 }

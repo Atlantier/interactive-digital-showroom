@@ -19,7 +19,7 @@ export const ATTENTION_CLUSTER_SIZE = 5
 export const LAYER_Z = [-1.45, -0.72, 0.02, 0.72, 1.42] as const
 export const BACKPROP_FORWARD_SECONDS = 2.15
 export const GRADIENT_DURATION_SECONDS = 3.05
-export const GRADIENT_SEGMENTS_PER_PATH = 6
+const GRADIENT_SEGMENTS_PER_PATH = 6
 export const ISOLATION_PATH_SEGMENTS = 18
 export const MAX_ISOLATION_PATHS = 12
 export const INPUT_COLOR = new THREE.Color('#8cf9ff')
@@ -55,7 +55,7 @@ export interface NeuralLayout {
   layerRailGeometry: THREE.BufferGeometry
 }
 
-export interface AttentionBeamGeometry {
+interface AttentionBeamGeometry {
   geometry: THREE.TubeGeometry
   pathIndex: number
   sourceToken: number
@@ -63,7 +63,7 @@ export interface AttentionBeamGeometry {
   weight: number
 }
 
-export interface SynapticPath {
+interface SynapticPath {
   curve: THREE.CubicBezierCurve3
   stage: number
   sourceNode: number
@@ -82,7 +82,7 @@ export interface NeuralNetwork {
   gradientFibers: GradientFiberState
 }
 
-export interface PhotonState {
+interface PhotonState {
   pathIndices: Int32Array
   progress: Float32Array
   speeds: Float32Array
@@ -91,7 +91,7 @@ export interface PhotonState {
   directions: Uint8Array
 }
 
-export interface GradientFiberState {
+interface GradientFiberState {
   count: number
   centers: Float32Array
   quaternions: Float32Array
@@ -100,7 +100,7 @@ export interface GradientFiberState {
   coordinates: Float32Array
 }
 
-export interface IsolationHighlightGeometry {
+interface IsolationHighlightGeometry {
   geometry: THREE.BufferGeometry
   positionValues: Float32Array
   colorValues: Float32Array
@@ -108,7 +108,7 @@ export interface IsolationHighlightGeometry {
   colorAttribute: THREE.BufferAttribute
 }
 
-export interface NeuralInspectorPanel {
+interface NeuralInspectorPanel {
   canvas: HTMLCanvasElement
   context: CanvasRenderingContext2D
   texture: THREE.CanvasTexture
@@ -134,7 +134,7 @@ export function deterministic(index: number) {
   )
 }
 
-export function createCubicCurve(
+function createCubicCurve(
   start: THREE.Vector3,
   end: THREE.Vector3,
   bend: number,
@@ -168,7 +168,7 @@ export function createCubicCurve(
   )
 }
 
-export function createLayerRailGeometry() {
+function createLayerRailGeometry() {
   const positions: number[] = []
   const colors: number[] = []
   const layerColors = [
@@ -349,7 +349,7 @@ export function createNeuralLayout(): NeuralLayout {
   }
 }
 
-export function attentionWeight(token: number, head: number) {
+function attentionWeight(token: number, head: number) {
   const raw =
     Math.abs(
       Math.sin(
@@ -363,7 +363,7 @@ export function attentionWeight(token: number, head: number) {
   return Math.min(1, 0.18 + raw * 0.82)
 }
 
-export function appendCurveToFiber(
+function appendCurveToFiber(
   curve: THREE.CubicBezierCurve3,
   startColor: THREE.Color,
   endColor: THREE.Color,
@@ -387,7 +387,7 @@ export function appendCurveToFiber(
   }
 }
 
-export function createGradientFiberState(
+function createGradientFiberState(
   pathList: SynapticPath[],
 ): GradientFiberState {
   const count = pathList.length * GRADIENT_SEGMENTS_PER_PATH

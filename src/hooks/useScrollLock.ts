@@ -4,6 +4,18 @@ import { useEffect } from 'react'
 let lockCount = 0
 let previousBodyOverflow = ''
 let lockedLenis: Lenis | null = null
+const unlockListeners = new Set<() => void>()
+
+export function isScrollLocked() {
+  return lockCount > 0
+}
+
+export function subscribeScrollUnlock(listener: () => void) {
+  unlockListeners.add(listener)
+  return () => {
+    unlockListeners.delete(listener)
+  }
+}
 
 export function useScrollLock(active: boolean, lenis: Lenis | null) {
   useEffect(() => {
@@ -28,6 +40,7 @@ export function useScrollLock(active: boolean, lenis: Lenis | null) {
       document.body.style.overflow = previousBodyOverflow
       lockedLenis?.start()
       lockedLenis = null
+      for (const listener of unlockListeners) listener()
     }
   }, [active, lenis])
 }

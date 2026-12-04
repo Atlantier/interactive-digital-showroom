@@ -14,7 +14,7 @@ export const TABLE_MAX_X = 1.72
 export const TABLE_MIN_Y = -0.95
 export const TABLE_MAX_Y = 0.95
 const FLARE_LINES = 4
-export interface PowerLabelTexture {
+interface PowerLabelTexture {
   context: CanvasRenderingContext2D
   texture: THREE.CanvasTexture
   lastText: string

@@ -85,7 +85,7 @@ export function NeuralInferenceControls({
                       playSound('toggle')
                     }}
                     className={cn(
-                      'flex min-h-9 items-center gap-2 border px-2 font-mono text-[11px] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                      'flex min-h-9 items-center gap-2 border px-2 font-mono text-[12px] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
                       active
                         ? 'border-[var(--vfx-secondary)]/54 bg-[var(--vfx-secondary)]/[0.09] text-frost'
                         : 'border-white/[0.07] bg-white/[0.018] text-[var(--text-secondary)] hover:border-white/20 hover:text-frost',
@@ -108,7 +108,7 @@ export function NeuralInferenceControls({
               },
             )}
           </div>
-          <div className="mb-2 flex items-center justify-between gap-3 px-1 font-mono text-[11px]">
+          <div className="mb-2 flex items-center justify-between gap-3 px-1 font-mono text-[12px]">
             <span className="text-[var(--text-secondary)]">
               {copy.tokenSelect}
             </span>
@@ -136,7 +136,7 @@ export function NeuralInferenceControls({
                     playSound('toggle')
                   }}
                   className={cn(
-                    'flex h-9 min-w-0 items-center justify-center border font-mono text-[11px] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                    'flex h-9 min-w-0 items-center justify-center border font-mono text-[12px] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
                     active
                       ? 'border-[var(--vfx-secondary)]/62 bg-[var(--vfx-secondary)]/[0.1] text-frost'
                       : 'border-white/[0.07] bg-white/[0.018] text-[var(--text-secondary)] hover:border-white/20 hover:text-frost',
@@ -178,7 +178,7 @@ export function NeuralInferenceControls({
                     playSound('toggle')
                   }}
                   className={cn(
-                    'flex h-9 items-center justify-center gap-1 font-mono text-[11px] transition-colors',
+                    'flex h-9 items-center justify-center gap-1 font-mono text-[12px] transition-colors',
                     active
                       ? 'bg-[var(--vfx-secondary)]/[0.1] text-frost'
                       : 'bg-[#04090c]/88 text-[var(--text-secondary)] hover:text-frost',
@@ -214,8 +214,8 @@ export function NeuralInferenceControls({
         className={cn(
           'group/inference flex items-center justify-between gap-3 border font-mono transition-colors',
           variant === 'stage'
-            ? 'h-9 border-[var(--vfx-secondary)]/28 bg-black/48 px-2 text-[11px] text-[var(--vfx-secondary)] backdrop-blur-md hover:border-[var(--vfx-secondary)]/62 hover:text-frost'
-            : 'min-h-10 w-full border-[var(--vfx-secondary)]/30 bg-[var(--vfx-secondary)]/[0.04] px-3 text-[11px] text-[var(--vfx-secondary)] hover:border-[var(--vfx-secondary)]/62 hover:bg-[var(--vfx-secondary)]/[0.08] hover:text-frost',
+            ? 'h-9 border-[var(--vfx-secondary)]/28 bg-black/48 px-2 text-[12px] text-[var(--vfx-secondary)] backdrop-blur-md hover:border-[var(--vfx-secondary)]/62 hover:text-frost'
+            : 'min-h-10 w-full border-[var(--vfx-secondary)]/30 bg-[var(--vfx-secondary)]/[0.04] px-3 text-[12px] text-[var(--vfx-secondary)] hover:border-[var(--vfx-secondary)]/62 hover:bg-[var(--vfx-secondary)]/[0.08] hover:text-frost',
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -226,12 +226,12 @@ export function NeuralInferenceControls({
           />
           <span className="truncate">{actionLabel}</span>
         </span>
-        <span className="shrink-0 text-[11px] text-[var(--text-tertiary)]">
+        <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
           {token}
         </span>
       </button>
       {variant === 'panel' ? (
-        <p className="mt-2 px-1 font-mono text-[11px] leading-4 text-[var(--text-secondary)]">
+        <p className="mt-2 px-1 font-mono text-[12px] leading-4 text-[var(--text-secondary)]">
           {trainingMode === 'backprop'
             ? copy.backpropHint
             : copy.forwardHint}

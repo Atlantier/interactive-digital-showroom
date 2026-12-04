@@ -1,7 +1,10 @@
+import { SectionErrorBoundary } from './SectionErrorBoundary'
+import { useI18n } from '../../i18n/useI18n'
 import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -13,9 +16,21 @@ interface DeferredSectionProps {
   children: ReactNode
   className?: string
   minHeight?: CSSProperties['minHeight']
-  onReady?: () => void
+  onReady?: (ready: boolean) => void
+  onError?: () => void
   rootMargin?: string
   sectionId?: string
+}
+
+function SectionCommit({ children, onCommit }: {
+  children: ReactNode
+  onCommit: (ready: boolean) => void
+}) {
+  useLayoutEffect(() => {
+    onCommit(true)
+    return () => onCommit(false)
+  }, [onCommit])
+  return children
 }
 
 export function DeferredSection({
@@ -23,38 +38,29 @@ export function DeferredSection({
   className,
   minHeight = '720px',
   onReady,
+  onError,
   rootMargin = '600px 0px',
   sectionId,
 }: DeferredSectionProps) {
+  const { t } = useI18n()
   const hostRef = useRef<HTMLDivElement>(null)
-  const readyRef = useRef(false)
+  const [activated, setActivated] = useState(false)
   const [ready, setReady] = useState(false)
-  const onReadyRef = useRef(onReady)
-  onReadyRef.current = onReady
 
+  const commit = useCallback((mounted: boolean) => {
+    setReady(mounted)
+    onReady?.(mounted)
+  }, [onReady])
   const activate = useCallback(() => {
-    if (readyRef.current) return
-    readyRef.current = true
-    setReady(true)
-    window.requestAnimationFrame(() => {
-      window.dispatchEvent(
-        new CustomEvent('showroom:section-ready', {
-          detail: { sectionId },
-        }),
-      )
-      onReadyRef.current?.()
-    })
-  }, [sectionId])
+    setActivated(true)
+  }, [])
 
   useEffect(() => {
-    if (ready) return
+    if (activated) return
     const host = hostRef.current
     if (!host) return
 
-    if (
-      sectionId &&
-      window.location.hash === `#${sectionId}`
-    ) {
+    if (sectionId && window.location.hash === `#${sectionId}`) {
       activate()
       return
     }
@@ -73,10 +79,7 @@ export function DeferredSection({
     observer.observe(host)
 
     const handleHashChange = () => {
-      if (
-        sectionId &&
-        window.location.hash === `#${sectionId}`
-      ) {
+      if (sectionId && window.location.hash === `#${sectionId}`) {
         activate()
       }
     }
@@ -88,22 +91,31 @@ export function DeferredSection({
       window.removeEventListener('hashchange', handleHashChange)
       window.removeEventListener('popstate', handleHashChange)
     }
-  }, [activate, ready, rootMargin, sectionId])
+  }, [activate, activated, rootMargin, sectionId])
 
   return (
     <div
       ref={hostRef}
       id={sectionId}
       data-deferred-section={sectionId ?? 'content'}
+      data-deferred-activated={activated ? 'true' : 'false'}
       data-deferred-ready={ready ? 'true' : 'false'}
       style={{ minHeight }}
-      className={cn(
-        'relative',
-        !ready && 'deferred-section-placeholder',
-        className,
-      )}
+      className={cn('relative', !ready && 'deferred-section-placeholder', className)}
     >
-      {ready ? <Suspense fallback={null}>{children}</Suspense> : null}
+      {activated ? (
+        <SectionErrorBoundary onError={onError}>
+          <Suspense
+            fallback={
+              <p role="status" className="p-6 text-sm text-mist">
+                {t.common.loading}
+              </p>
+            }
+          >
+            <SectionCommit onCommit={commit}>{children}</SectionCommit>
+          </Suspense>
+        </SectionErrorBoundary>
+      ) : null}
     </div>
   )
 }

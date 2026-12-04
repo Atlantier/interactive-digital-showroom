@@ -36,7 +36,7 @@ export function LanguageSwitcher() {
       aria-label={t.language.switcherLabel}
       data-language-switcher
       data-locale-active={locale}
-      className="relative flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/[0.035] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-xl"
+      className="relative flex h-[54px] shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/[0.035] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-xl min-[1366px]:h-9"
     >
       {options.map((option) => {
         const active = locale === option.id
@@ -50,7 +50,7 @@ export function LanguageSwitcher() {
             title={option.ariaLabel}
             onClick={() => selectLocale(option.id)}
             className={cn(
-              'relative grid h-7 min-w-8 place-items-center rounded-full px-2 font-mono text-[11px] transition-colors duration-300 sm:min-w-9',
+              'relative grid h-11 min-w-11 place-items-center rounded-full px-2 font-mono text-[12px] transition-colors duration-300 min-[1366px]:h-7 min-[1366px]:min-w-9',
               active
                 ? 'text-frost'
                 : 'text-[var(--text-secondary)] hover:text-frost',

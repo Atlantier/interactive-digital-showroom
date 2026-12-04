@@ -11,19 +11,19 @@ export const TENSOR_SCAN_PLANE_SIZE = 1.7
 const TENSOR_STEP = (TENSOR_EXTENT * 2) / (TENSOR_GRID_SIZE - 1)
 const BVH_BLUE = new THREE.Color('#315cff')
 export const BVH_GREEN = new THREE.Color('#6cff82')
-export interface TensorGrid {
+interface TensorGrid {
   positions: Float32Array
   activation: Float32Array
   seeds: Float32Array
 }
 
-export interface BusParticles {
+interface BusParticles {
   offsets: Float32Array
   speeds: Float32Array
   seeds: Float32Array
 }
 
-export interface WarpBeamDefinition {
+interface WarpBeamDefinition {
   offset: THREE.Vector3
   direction: THREE.Vector3
   delay: number
@@ -38,7 +38,7 @@ export interface WarpState {
   voxelIndex: number
 }
 
-export interface BvhNode {
+interface BvhNode {
   center: THREE.Vector3
   size: THREE.Vector3
   depth: number

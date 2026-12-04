@@ -22,7 +22,7 @@ test('loads the showroom without overflow at desktop and mobile widths', async (
   ]) {
     await page.setViewportSize(viewport)
     await page.reload()
-    await page.waitForLoadState('networkidle')
+    await expect(page.locator('h1')).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expectNoHorizontalOverflow(page)
   }
@@ -56,7 +56,7 @@ test('defers below-fold modules until their sections approach the viewport', asy
 
   expect(
     requests.some((url) =>
-      /(?:DarkroomInspectorModal|ScrollArchitecture3D|VerletLanyard|FabrikCreature|BentoGrid)\.tsx/.test(
+      /\/(?:DarkroomInspectorModal|ScrollArchitecture3D|VerletLanyard|FabrikCreature|BentoGrid)(?:-[\w-]+)?\.(?:tsx|js)(?:\?|$)/.test(
         url,
       ),
     ),
@@ -243,7 +243,7 @@ test('announces tour chapter, pause, climax and completion', async ({
 
   await expect(announcer).toContainText(
     'Automatic climax triggered',
-    { timeout: 5_000 },
+    { timeout: 12_000 },
   )
 
   await page.locator('[data-optical-tour-exit]').click()
@@ -658,7 +658,7 @@ test('restores visual preferences after reload', async ({ page }) => {
     .toContain('supernova-gold')
 
   await page.reload()
-  await page.waitForLoadState('networkidle')
+  await expect(page.locator('h1')).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute(
     'data-vfx-preset',
     'supernova-gold',

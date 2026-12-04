@@ -1,12 +1,42 @@
 import { expect, test } from '@playwright/test'
 import { trackRuntimeErrors } from './helpers'
 
+test('command and history navigation close the mobile menu before focusing the section', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('./')
+  const menu = page.locator('button[aria-controls="mobile-navigation"]')
+  await menu.click()
+  await expect(menu).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox').fill('contact')
+  await page.locator('[data-command-id="section-contact"]').click()
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(page).toHaveURL(/#contact$/)
+  await expect(page.locator('#contact')).toBeFocused()
+  await expect(page.locator('#contact')).toBeInViewport()
+
+  await page.setViewportSize({ width: 667, height: 375 })
+  await menu.click()
+  await expect(menu).toHaveAttribute('aria-expanded', 'true')
+  await page.goBack()
+  await expect(page).not.toHaveURL(/#contact$/)
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('#home')).toBeFocused()
+  await expect(page.locator('#home')).toBeInViewport()
+
+  await menu.click()
+  await page.locator('#mobile-navigation a[href="#works"]').click()
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('#works')).toBeFocused()
+})
+
 test('syncs section navigation with hash, query, and browser history', async ({
   page,
 }) => {
   const errors = trackRuntimeErrors(page)
-  const response = await page.goto('/?campaign=history-test', {
-    waitUntil: 'networkidle',
+  const response = await page.goto('./?campaign=history-test', {
+    waitUntil: 'domcontentloaded',
   })
   expect(response?.ok(), 'Showroom response').toBe(true)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -75,8 +105,8 @@ test('restores deep-linked sections with the original query intact', async ({
 }) => {
   const errors = trackRuntimeErrors(page)
   const response = await page.goto(
-    '/?source=deep-link#architecture',
-    { waitUntil: 'networkidle' },
+    './?source=deep-link#architecture',
+    { waitUntil: 'domcontentloaded' },
   )
   expect(response?.ok(), 'Showroom response').toBe(true)
   await expect(page).toHaveURL(

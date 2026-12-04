@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { RayMazeElement as OpticalElement } from '../../../utils/rayMazeSolver'
-export function DialTicks({
+function DialTicks({
   radius,
   majorColor,
   minorColor,

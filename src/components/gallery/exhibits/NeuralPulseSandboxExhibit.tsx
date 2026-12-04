@@ -1,10 +1,6 @@
+import { diagnosticsEnabled } from '../../../utils/diagnostics'
 import { useFrame } from '@react-three/fiber'
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  type RefObject,
-} from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import {
   NEURAL_ATTENTION_HEADS,
@@ -17,12 +13,12 @@ import {
 } from '../../../data/neuralNetwork'
 import { getVfxPreset } from '../../../data/vfxPresets'
 import { useAppStore } from '../../../store/useAppStore'
+import { useGalleryStore, type ExhibitMeta } from '../../../store/useGalleryStore'
 import {
-  useGalleryStore,
-  type ExhibitMeta,
-} from '../../../store/useGalleryStore'
-import { getEffectiveGalleryTimeScale } from '../../../utils/motionPreferences'
-import type { GalleryPointerState } from '../OpticalExhibitScene'
+  getEffectiveGalleryTimeScale,
+  getAmbientMotionTime,
+} from '../../../utils/motionPreferences'
+import type { GalleryPointerState } from '../gallerySceneTypes'
 import {
   INPUT_OFFSET,
   ATTENTION_OFFSET,
@@ -61,87 +57,47 @@ import { NeuralPulseSandboxNetworkVisuals } from './neuralPulseSandboxVisuals'
 export function NeuralPulseSandboxExhibit({
   exhibit,
   pointerRef,
-  mode = 'pedestal',
 }: {
   exhibit: ExhibitMeta
   pointerRef: RefObject<GalleryPointerState>
-  mode?: 'pedestal' | 'darkroom'
 }) {
-  const performanceTier = useAppStore(
-    (state) => state.performanceTier,
-  )
+  const performanceTier = useAppStore((state) => state.performanceTier)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
-  const activeExhibitId = useGalleryStore(
-    (state) => state.activeExhibitId,
-  )
-  const selectedToken = useGalleryStore(
-    (state) => state.neuralSelectedToken,
-  )
+  const activeExhibitId = useGalleryStore((state) => state.activeExhibitId)
+  const selectedToken = useGalleryStore((state) => state.neuralSelectedToken)
   const palette = useMemo(() => getVfxPreset(vfxPreset), [vfxPreset])
   const highDetail = performanceTier === 'high'
-  const active =
-    mode === 'darkroom'
-      ? activeExhibitId === 'neural-pulse-sandbox'
-      : activeExhibitId === null
+  const active = activeExhibitId === 'neural-pulse-sandbox'
   const attentionSharpness = exhibit.params.attention ?? 0.82
   const coupling = exhibit.params.coupling ?? 0.68
   const pulseRate = exhibit.params.pulseRate ?? 1.15
   const networkDepth = exhibit.params.depth ?? 0.72
   const winner = getNeuralWinner(selectedToken)
   const layout = useMemo(createNeuralLayout, [])
-  const network = useMemo(
-    () => createSynapticNetwork(layout),
-    [layout],
-  )
-  const photons = useMemo(
-    () => createPhotonState(network),
-    [network],
-  )
-  const isolationGeometry = useMemo(
-    createIsolationHighlightGeometry,
-    [],
-  )
-  const inspectorPanel = useMemo(
-    createNeuralInspectorPanel,
-    [],
-  )
-  const nodeActivation = useMemo(
-    () => new Float32Array(NETWORK_NODE_COUNT),
-    [],
-  )
-  const outputHeights = useMemo(
-    () => new Float32Array(NEURAL_OUTPUT_COUNT),
-    [],
-  )
-  const outputProbabilities = useMemo(
-    () => new Float32Array(NEURAL_OUTPUT_COUNT),
-    [],
-  )
+  const network = useMemo(() => createSynapticNetwork(layout), [layout])
+  const photons = useMemo(() => createPhotonState(network), [network])
+  const isolationGeometry = useMemo(createIsolationHighlightGeometry, [])
+  const inspectorPanel = useMemo(createNeuralInspectorPanel, [])
+  const nodeActivation = useMemo(() => new Float32Array(NETWORK_NODE_COUNT), [])
+  const outputHeights = useMemo(() => new Float32Array(NEURAL_OUTPUT_COUNT), [])
+  const outputProbabilities = useMemo(() => new Float32Array(NEURAL_OUTPUT_COUNT), [])
   const sceneGroupRef = useRef<THREE.Group>(null)
   const networkGroupRef = useRef<THREE.Group>(null)
   const inputLayerRef = useRef<THREE.Group>(null)
   const inputNodeRefs = useRef<Array<THREE.Mesh | null>>([])
-  const attentionClusterRefs = useRef<
-    Array<THREE.InstancedMesh | null>
-  >([])
+  const attentionClusterRefs = useRef<Array<THREE.InstancedMesh | null>>([])
   const attentionRingRefs = useRef<Array<THREE.Mesh | null>>([])
   const hiddenAMeshRef = useRef<THREE.InstancedMesh>(null)
   const hiddenBMeshRef = useRef<THREE.InstancedMesh>(null)
   const photonMeshRef = useRef<THREE.InstancedMesh>(null)
   const photonGlowMeshRef = useRef<THREE.InstancedMesh>(null)
-  const photonCoreMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
-  const photonGlowMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
-  const fiberMaterialRef =
-    useRef<THREE.LineBasicMaterial>(null)
-  const layerRailMaterialRef =
-    useRef<THREE.LineBasicMaterial>(null)
-  const gradientFiberMeshRef =
-    useRef<THREE.InstancedMesh>(null)
+  const photonCoreMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
+  const photonGlowMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
+  const fiberMaterialRef = useRef<THREE.LineBasicMaterial>(null)
+  const layerRailMaterialRef = useRef<THREE.LineBasicMaterial>(null)
+  const gradientFiberMeshRef = useRef<THREE.InstancedMesh>(null)
   const gradientBurstRef = useRef<THREE.Mesh>(null)
-  const gradientBurstMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
+  const gradientBurstMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
   const isolationLineRef = useRef<THREE.LineSegments>(null)
   const inspectorSpriteRef = useRef<THREE.Sprite>(null)
   const attentionBeamRefs = useRef<Array<THREE.Mesh | null>>([])
@@ -158,17 +114,9 @@ export function NeuralPulseSandboxExhibit({
   const pinnedHiddenNodeRef = useRef<number | null>(null)
   const lastIsolatedNodeRef = useRef<number | null>(null)
   const inspectorDrawTimerRef = useRef(0)
-  const inputNdcRef = useRef(
-    Array.from(
-      { length: NEURAL_INPUT_COUNT },
-      () => '0,0',
-    ),
-  )
+  const inputNdcRef = useRef(Array.from({ length: NEURAL_INPUT_COUNT }, () => '0,0'))
   const hiddenNdcRef = useRef(
-    Array.from(
-      { length: NEURAL_HIDDEN_COUNT * 2 },
-      () => '0,0',
-    ),
+    Array.from({ length: NEURAL_HIDDEN_COUNT * 2 }, () => '0,0'),
   )
   const temporary = useMemo(
     () => ({
@@ -188,30 +136,19 @@ export function NeuralPulseSandboxExhibit({
 
   useEffect(() => {
     if (!active) return
-    const canvas = document.querySelector<HTMLElement>(
-      '[data-gallery-shared-canvas]',
-    )
+    const canvas = document.querySelector<HTMLElement>('[data-gallery-shared-canvas]')
     if (!canvas) return
     hostRef.current = canvas
     canvas.dataset.neuralPulseSandbox = 'five-layer-transformer'
     canvas.dataset.neuralLayers = '5'
     canvas.dataset.neuralInputNodes = String(NEURAL_INPUT_COUNT)
-    canvas.dataset.neuralAttentionHeads = String(
-      NEURAL_ATTENTION_HEADS,
-    )
-    canvas.dataset.neuralHiddenNodes = String(
-      NEURAL_HIDDEN_COUNT * 2,
-    )
-    canvas.dataset.neuralOutputNodes = String(
-      NEURAL_OUTPUT_COUNT,
-    )
+    canvas.dataset.neuralAttentionHeads = String(NEURAL_ATTENTION_HEADS)
+    canvas.dataset.neuralHiddenNodes = String(NEURAL_HIDDEN_COUNT * 2)
+    canvas.dataset.neuralOutputNodes = String(NEURAL_OUTPUT_COUNT)
     canvas.dataset.neuralPhotons = String(NEURAL_PHOTON_COUNT)
     canvas.dataset.neuralSynapses = String(network.pathList.length)
-    canvas.dataset.neuralAttentionBeams = String(
-      network.attentionBeams.length,
-    )
-    canvas.dataset.neuralTrainingMode =
-      useGalleryStore.getState().neuralTrainingMode
+    canvas.dataset.neuralAttentionBeams = String(network.attentionBeams.length)
+    canvas.dataset.neuralTrainingMode = useGalleryStore.getState().neuralTrainingMode
     canvas.dataset.neuralGradientActive = 'false'
     canvas.dataset.neuralIsolatedNode = 'none'
     canvas.dataset.neuralIsolationFunction = 'none'
@@ -279,11 +216,7 @@ export function NeuralPulseSandboxExhibit({
     ]
     for (const layer of hiddenLayers) {
       if (!layer.mesh) continue
-      for (
-        let index = 0;
-        index < NEURAL_HIDDEN_COUNT;
-        index += 1
-      ) {
+      for (let index = 0; index < NEURAL_HIDDEN_COUNT; index += 1) {
         layer.mesh.setColorAt(index, layer.color)
       }
       if (layer.mesh.instanceColor) {
@@ -292,11 +225,7 @@ export function NeuralPulseSandboxExhibit({
     }
     const gradientMesh = gradientFiberMeshRef.current
     if (gradientMesh) {
-      for (
-        let index = 0;
-        index < network.gradientFibers.count;
-        index += 1
-      ) {
+      for (let index = 0; index < network.gradientFibers.count; index += 1) {
         gradientMesh.setColorAt(index, GRADIENT_PURPLE)
       }
       if (gradientMesh.instanceColor) {
@@ -304,23 +233,15 @@ export function NeuralPulseSandboxExhibit({
       }
     }
     if (inspectorPanel) {
-      drawNeuralInspectorPanel(
-        inspectorPanel,
-        0,
-        'a',
-        0,
-        false,
-      )
+      drawNeuralInspectorPanel(inspectorPanel, 0, 'a', 0, false)
     }
-  }, [])
+  }, [inspectorPanel, network.gradientFibers.count])
 
   useFrame((state, delta) => {
     if (!active) return
     const safeDelta = Math.min(delta, 0.045)
-    const timeScale = getEffectiveGalleryTimeScale(
-      useGalleryStore.getState().timeScale,
-    )
-    const time = state.clock.elapsedTime * timeScale
+    const timeScale = getEffectiveGalleryTimeScale(useGalleryStore.getState().timeScale)
+    const time = getAmbientMotionTime(state.clock.elapsedTime) * timeScale
     const pointer = pointerRef.current
     const galleryState = useGalleryStore.getState()
     const sceneGroup = sceneGroupRef.current
@@ -329,15 +250,11 @@ export function NeuralPulseSandboxExhibit({
 
     sceneGroup.rotation.y = pointer.u * 0.12
     sceneGroup.rotation.z = Math.sin(time * 0.17) * 0.01
-    networkGroup.rotation.y =
-      Math.sin(time * 0.21) * 0.05 + pointer.u * 0.035
-    networkGroup.rotation.x =
-      0.18 + Math.sin(time * 0.29) * 0.018 + pointer.v * 0.025
-    networkGroup.position.y =
-      Math.sin(time * 0.72) * 0.018
+    networkGroup.rotation.y = Math.sin(time * 0.21) * 0.05 + pointer.u * 0.035
+    networkGroup.rotation.x = 0.18 + Math.sin(time * 0.29) * 0.018 + pointer.v * 0.025
+    networkGroup.position.y = Math.sin(time * 0.72) * 0.018
 
-    const inferenceStartedAt =
-      galleryState.neuralInferenceStartedAt
+    const inferenceStartedAt = galleryState.neuralInferenceStartedAt
     const inferenceAge =
       inferenceStartedAt === null
         ? Number.POSITIVE_INFINITY
@@ -349,9 +266,7 @@ export function NeuralPulseSandboxExhibit({
       trainingMode === 'backprop'
         ? inferenceAge - BACKPROP_FORWARD_SECONDS
         : Number.NEGATIVE_INFINITY
-    const gradientProgress = clamp01(
-      gradientAge / GRADIENT_DURATION_SECONDS,
-    )
+    const gradientProgress = clamp01(gradientAge / GRADIENT_DURATION_SECONDS)
     const gradientActive =
       trainingMode === 'backprop' &&
       gradientAge >= 0 &&
@@ -361,11 +276,7 @@ export function NeuralPulseSandboxExhibit({
     let hoveredHiddenNode: number | null = null
     if (pointer.active) {
       let bestDistance = 0.072 * 0.072
-      for (
-        let index = 0;
-        index < NEURAL_HIDDEN_COUNT;
-        index += 1
-      ) {
+      for (let index = 0; index < NEURAL_HIDDEN_COUNT; index += 1) {
         const positionA = layout.hiddenAPositions[index]
         const positionB = layout.hiddenBPositions[index]
         if (positionA) {
@@ -373,10 +284,7 @@ export function NeuralPulseSandboxExhibit({
             .copy(positionA)
             .applyMatrix4(networkGroup.matrixWorld)
             .project(state.camera)
-          if (
-            temporary.position.z > -1 &&
-            temporary.position.z < 1
-          ) {
+          if (temporary.position.z > -1 && temporary.position.z < 1) {
             const deltaX = temporary.position.x - pointer.u
             const deltaY = temporary.position.y - pointer.v
             const distance = deltaX * deltaX + deltaY * deltaY
@@ -391,10 +299,7 @@ export function NeuralPulseSandboxExhibit({
             .copy(positionB)
             .applyMatrix4(networkGroup.matrixWorld)
             .project(state.camera)
-          if (
-            temporary.position.z > -1 &&
-            temporary.position.z < 1
-          ) {
+          if (temporary.position.z > -1 && temporary.position.z < 1) {
             const deltaX = temporary.position.x - pointer.u
             const deltaY = temporary.position.y - pointer.v
             const distance = deltaX * deltaX + deltaY * deltaY
@@ -407,23 +312,19 @@ export function NeuralPulseSandboxExhibit({
       }
     }
     hoveredHiddenNodeRef.current = hoveredHiddenNode
-    const pointerClickTriggered =
-      pointer.impulse !== lastPointerImpulseRef.current
+    const pointerClickTriggered = pointer.impulse !== lastPointerImpulseRef.current
     let pointerClickConsumed = false
     if (pointerClickTriggered) {
       lastPointerImpulseRef.current = pointer.impulse
       if (hoveredHiddenNode !== null) {
         pinnedHiddenNodeRef.current =
-          pinnedHiddenNodeRef.current === hoveredHiddenNode
-            ? null
-            : hoveredHiddenNode
+          pinnedHiddenNodeRef.current === hoveredHiddenNode ? null : hoveredHiddenNode
         pointerClickConsumed = true
       } else {
         pinnedHiddenNodeRef.current = null
       }
     }
-    const isolatedNode =
-      pinnedHiddenNodeRef.current ?? hoveredHiddenNode
+    const isolatedNode = pinnedHiddenNodeRef.current ?? hoveredHiddenNode
 
     if (
       inferenceStartedAt !== null &&
@@ -438,30 +339,20 @@ export function NeuralPulseSandboxExhibit({
         photons.pathIndices[index] =
           inputPaths[index % Math.max(1, inputPaths.length)] ?? 0
         photons.progress[index] =
-          (index / NEURAL_PHOTON_COUNT) * 0.82 +
-          photons.seeds[index] * 0.18
+          (index / NEURAL_PHOTON_COUNT) * 0.82 + photons.seeds[index] * 0.18
         photons.stages[index] = 0
         photons.directions[index] = 0
       }
     }
 
-    if (
-      trainingMode === 'backprop' &&
-      gradientAge >= 0 &&
-      !gradientStartedRef.current
-    ) {
+    if (trainingMode === 'backprop' && gradientAge >= 0 && !gradientStartedRef.current) {
       gradientStartedRef.current = true
       gradientEndedRef.current = false
       const outputPaths = network.pathsByStage[3] ?? []
       for (let index = 0; index < NEURAL_PHOTON_COUNT; index += 1) {
         photons.pathIndices[index] =
-          outputPaths[
-            index % Math.max(1, outputPaths.length)
-          ] ?? 0
-        photons.progress[index] = Math.max(
-          0.12,
-          1 - (index / NEURAL_PHOTON_COUNT) * 0.84,
-        )
+          outputPaths[index % Math.max(1, outputPaths.length)] ?? 0
+        photons.progress[index] = Math.max(0.12, 1 - (index / NEURAL_PHOTON_COUNT) * 0.84)
         photons.stages[index] = 3
         photons.directions[index] = 1
       }
@@ -478,17 +369,14 @@ export function NeuralPulseSandboxExhibit({
       for (let index = 0; index < NEURAL_PHOTON_COUNT; index += 1) {
         const stage = index % 4
         const paths = network.pathsByStage[stage] ?? []
-        photons.pathIndices[index] =
-          paths[index % Math.max(1, paths.length)] ?? 0
+        photons.pathIndices[index] = paths[index % Math.max(1, paths.length)] ?? 0
         photons.progress[index] = photons.seeds[index] ?? 0.4
         photons.stages[index] = stage
         photons.directions[index] = 0
       }
     }
 
-    const decay = Math.exp(
-      -safeDelta * (2.7 + coupling * 2.1),
-    )
+    const decay = Math.exp(-safeDelta * (2.7 + coupling * 2.1))
     for (let index = 0; index < nodeActivation.length; index += 1) {
       nodeActivation[index] *= decay
     }
@@ -497,47 +385,32 @@ export function NeuralPulseSandboxExhibit({
       0.38 + Math.sin(time * 3.2) * 0.08,
     )
 
-    const outputGate =
-      Number.isFinite(inferenceAge)
-        ? smoothstep(0.9, 2.35, inferenceAge) *
-          (1 - smoothstep(3.2, 4.6, inferenceAge) * 0.42)
-        : 0
+    const outputGate = Number.isFinite(inferenceAge)
+      ? smoothstep(0.9, 2.35, inferenceAge) *
+        (1 - smoothstep(3.2, 4.6, inferenceAge) * 0.42)
+      : 0
     let logitSum = 0
-    const samplingTemperature =
-      0.45 + (1 - attentionSharpness) * 1.15
+    const samplingTemperature = 0.45 + (1 - attentionSharpness) * 1.15
     for (let index = 0; index < NEURAL_OUTPUT_COUNT; index += 1) {
       const baseLogit = BASE_LOGITS[index] ?? 0.3
-      const winnerBoost =
-        index === selectedWinner
-          ? 0.8 + outputGate * 3.2
-          : 0
-      const score =
-        (baseLogit + winnerBoost) / samplingTemperature
+      const winnerBoost = index === selectedWinner ? 0.8 + outputGate * 3.2 : 0
+      const score = (baseLogit + winnerBoost) / samplingTemperature
       const probability = Math.exp(score)
       outputProbabilities[index] = probability
       logitSum += probability
     }
     let maximumProbability = 0
     for (let index = 0; index < NEURAL_OUTPUT_COUNT; index += 1) {
-      const probability =
-        (outputProbabilities[index] ?? 0) /
-        Math.max(0.0001, logitSum)
-      const outputFlash =
-        nodeActivation[OUTPUT_OFFSET + index]
+      const probability = (outputProbabilities[index] ?? 0) / Math.max(0.0001, logitSum)
+      const outputFlash = nodeActivation[OUTPUT_OFFSET + index]
       outputProbabilities[index] = probability
-      maximumProbability = Math.max(
-        maximumProbability,
-        probability,
-      )
+      maximumProbability = Math.max(maximumProbability, probability)
       const targetHeight =
         0.16 +
         probability * (1.05 + networkDepth * 0.28) +
-        (index === selectedWinner
-          ? 0.12 + outputGate * 0.22
-          : 0)
+        (index === selectedWinner ? 0.12 + outputGate * 0.22 : 0)
       outputHeights[index] +=
-        (targetHeight - outputHeights[index]) *
-        (1 - Math.exp(-safeDelta * 7.5))
+        (targetHeight - outputHeights[index]) * (1 - Math.exp(-safeDelta * 7.5))
       const column = outputColumnRefs.current[index]
       const node = outputNodeRefs.current[index]
       if (column) {
@@ -549,15 +422,10 @@ export function NeuralPulseSandboxExhibit({
             .set(
               index === selectedWinner
                 ? WINNER_COLOR
-                : NEURAL_HEAD_COLORS[
-                    index % NEURAL_ATTENTION_HEADS
-                  ] ?? palette.secondary,
+                : (NEURAL_HEAD_COLORS[index % NEURAL_ATTENTION_HEADS] ??
+                    palette.secondary),
             )
-            .multiplyScalar(
-              0.44 +
-                outputGate *
-                  (index === selectedWinner ? 0.34 : 0.12),
-            )
+            .multiplyScalar(0.44 + outputGate * (index === selectedWinner ? 0.34 : 0.12))
           column.material.color.copy(temporary.color)
           column.material.opacity =
             0.18 +
@@ -567,8 +435,7 @@ export function NeuralPulseSandboxExhibit({
         }
       }
       if (node) {
-        node.position.y =
-          Math.max(0.12, outputHeights[index]) + 0.055
+        node.position.y = Math.max(0.12, outputHeights[index]) + 0.055
         const nodeScale =
           0.025 +
           probability * 0.035 +
@@ -576,13 +443,8 @@ export function NeuralPulseSandboxExhibit({
           outputFlash * 0.024
         node.scale.setScalar(nodeScale)
         if (node.material instanceof THREE.MeshBasicMaterial) {
-          node.material.color.copy(
-            index === selectedWinner
-              ? WINNER_COLOR
-              : OUTPUT_COLOR,
-          )
-          node.material.opacity =
-            index === selectedWinner ? 1 : 0.72
+          node.material.color.copy(index === selectedWinner ? WINNER_COLOR : OUTPUT_COLOR)
+          node.material.opacity = index === selectedWinner ? 1 : 0.72
         }
       }
     }
@@ -592,37 +454,24 @@ export function NeuralPulseSandboxExhibit({
     let activePhotonCount = 0
     if (photonCoreMaterialRef.current) {
       if (gradientActive) {
-        temporary.color.lerpColors(
-          GRADIENT_GOLD,
-          GRADIENT_PURPLE,
-          gradientProgress,
-        )
+        temporary.color.lerpColors(GRADIENT_GOLD, GRADIENT_PURPLE, gradientProgress)
         photonCoreMaterialRef.current.color
           .copy(temporary.color)
           .lerp(GRADIENT_EMBER, 0.2 + gradientProgress * 0.24)
       } else {
         photonCoreMaterialRef.current.color.set('#b9fff8')
       }
-      photonCoreMaterialRef.current.opacity =
-        isolatedNode === null ? 0.78 : 0.26
+      photonCoreMaterialRef.current.opacity = isolatedNode === null ? 0.78 : 0.26
     }
     if (photonGlowMaterialRef.current) {
       if (gradientActive) {
-        temporary.color.lerpColors(
-          GRADIENT_GOLD,
-          GRADIENT_PURPLE,
-          gradientProgress,
-        )
+        temporary.color.lerpColors(GRADIENT_GOLD, GRADIENT_PURPLE, gradientProgress)
         photonGlowMaterialRef.current.color.copy(temporary.color)
       } else {
         photonGlowMaterialRef.current.color.copy(INPUT_COLOR)
       }
       photonGlowMaterialRef.current.opacity =
-        isolatedNode === null
-          ? gradientActive
-            ? 0.085
-            : 0.05
-          : 0.02
+        isolatedNode === null ? (gradientActive ? 0.085 : 0.05) : 0.02
     }
     if (photonMesh && photonGlow) {
       for (let index = 0; index < NEURAL_PHOTON_COUNT; index += 1) {
@@ -630,10 +479,7 @@ export function NeuralPulseSandboxExhibit({
         let path = network.pathList[pathIndex]
         if (!path) continue
         const pathDelta =
-          safeDelta *
-          timeScale *
-          (photons.speeds[index] ?? 0.7) *
-          pulseRate
+          safeDelta * timeScale * (photons.speeds[index] ?? 0.7) * pulseRate
         let nextProgress: number
         if ((photons.directions[index] ?? 0) === 1) {
           nextProgress = photons.progress[index] - pathDelta
@@ -641,21 +487,15 @@ export function NeuralPulseSandboxExhibit({
             nextProgress += 1
             nodeActivation[path.sourceNode] = 1
             photonTransitionRef.current += 1
-            const incoming =
-              network.incomingPathsByNode[path.sourceNode] ?? []
+            const incoming = network.incomingPathsByNode[path.sourceNode] ?? []
             const nextPathIndex =
               incoming.length > 0
-                ? incoming[
-                    (index + photonTransitionRef.current) %
-                      incoming.length
-                  ] ?? incoming[0] ?? 0
-                : network.pathsByStage[3]?.[
-                    index %
-                      Math.max(
-                        1,
-                        network.pathsByStage[3]?.length ?? 1,
-                      )
-                  ] ?? 0
+                ? (incoming[(index + photonTransitionRef.current) % incoming.length] ??
+                  incoming[0] ??
+                  0)
+                : (network.pathsByStage[3]?.[
+                    index % Math.max(1, network.pathsByStage[3]?.length ?? 1)
+                  ] ?? 0)
             photons.pathIndices[index] = nextPathIndex
             path = network.pathList[nextPathIndex] ?? path
             photons.stages[index] = path.stage
@@ -666,21 +506,15 @@ export function NeuralPulseSandboxExhibit({
             nextProgress -= 1
             nodeActivation[path.targetNode] = 1
             photonTransitionRef.current += 1
-            const outgoing =
-              network.outgoingPathsByNode[path.targetNode] ?? []
+            const outgoing = network.outgoingPathsByNode[path.targetNode] ?? []
             const nextPathIndex =
               outgoing.length > 0
-                ? outgoing[
-                    (index + photonTransitionRef.current) %
-                      outgoing.length
-                  ] ?? outgoing[0] ?? 0
-                : network.pathsByStage[0]?.[
-                    index %
-                      Math.max(
-                        1,
-                        network.pathsByStage[0]?.length ?? 1,
-                      )
-                  ] ?? 0
+                ? (outgoing[(index + photonTransitionRef.current) % outgoing.length] ??
+                  outgoing[0] ??
+                  0)
+                : (network.pathsByStage[0]?.[
+                    index % Math.max(1, network.pathsByStage[0]?.length ?? 1)
+                  ] ?? 0)
             photons.pathIndices[index] = nextPathIndex
             path = network.pathList[nextPathIndex] ?? path
             photons.stages[index] = path.stage
@@ -691,9 +525,7 @@ export function NeuralPulseSandboxExhibit({
         const packetScale =
           0.005 +
           (path.stage === 3 ? 0.0025 : 0.0012) +
-          (Number.isFinite(inferenceAge) && inferenceAge < 3.2
-            ? 0.0012
-            : 0) +
+          (Number.isFinite(inferenceAge) && inferenceAge < 3.2 ? 0.0012 : 0) +
           (gradientActive ? 0.0018 : 0)
         temporary.scale.setScalar(packetScale)
         temporary.matrix.compose(
@@ -721,11 +553,7 @@ export function NeuralPulseSandboxExhibit({
         if (!mesh) continue
         const emission = nodeActivation[INPUT_OFFSET + index]
         const selected = index === galleryState.neuralSelectedToken
-        mesh.scale.setScalar(
-          0.04 +
-            emission * 0.018 +
-            (selected ? 0.018 : 0),
-        )
+        mesh.scale.setScalar(0.04 + emission * 0.018 + (selected ? 0.018 : 0))
         mesh.rotation.y = time * (0.44 + index * 0.035)
         mesh.rotation.x = Math.sin(time * 0.8 + index) * 0.22
         if (mesh.material instanceof THREE.MeshBasicMaterial) {
@@ -741,35 +569,22 @@ export function NeuralPulseSandboxExhibit({
       }
     }
 
-    for (
-      let head = 0;
-      head < NEURAL_ATTENTION_HEADS;
-      head += 1
-    ) {
+    for (let head = 0; head < NEURAL_ATTENTION_HEADS; head += 1) {
       const mesh = attentionClusterRefs.current[head]
       const positions = layout.clusterPositions[head]
-      const hubActivation =
-        nodeActivation[ATTENTION_OFFSET + head]
-      const headColor =
-        NEURAL_HEAD_COLORS[head] ?? palette.secondary
+      const hubActivation = nodeActivation[ATTENTION_OFFSET + head]
+      const headColor = NEURAL_HEAD_COLORS[head] ?? palette.secondary
       if (mesh) {
         if (mesh.material instanceof THREE.MeshBasicMaterial) {
           mesh.material.color.set(headColor)
-          mesh.material.opacity =
-            0.55 + hubActivation * 0.25
+          mesh.material.opacity = 0.55 + hubActivation * 0.25
         }
         if (positions) {
-          for (
-            let node = 0;
-            node < ATTENTION_CLUSTER_SIZE;
-            node += 1
-          ) {
+          for (let node = 0; node < ATTENTION_CLUSTER_SIZE; node += 1) {
             const activation =
               node === 0
                 ? hubActivation
-                : hubActivation *
-                  (0.52 +
-                    deterministic(head * 7 + node) * 0.34)
+                : hubActivation * (0.52 + deterministic(head * 7 + node) * 0.34)
             temporary.position.set(
               positions[node * 3] ?? 0,
               positions[node * 3 + 1] ?? 0,
@@ -792,8 +607,7 @@ export function NeuralPulseSandboxExhibit({
       }
       const ring = attentionRingRefs.current[head]
       if (ring) {
-        ring.rotation.z =
-          time * (0.24 + head * 0.045) * (head % 2 === 0 ? 1 : -1)
+        ring.rotation.z = time * (0.24 + head * 0.045) * (head % 2 === 0 ? 1 : -1)
         ring.rotation.x = Math.PI / 2 + Math.sin(time * 0.6 + head) * 0.2
         ring.scale.setScalar(0.85 + hubActivation * 0.28)
       }
@@ -859,12 +673,10 @@ export function NeuralPulseSandboxExhibit({
     )
 
     if (fiberMaterialRef.current) {
-      fiberMaterialRef.current.opacity =
-        isolatedNode === null ? 0.18 : 0.018
+      fiberMaterialRef.current.opacity = isolatedNode === null ? 0.18 : 0.018
     }
     if (layerRailMaterialRef.current) {
-      layerRailMaterialRef.current.opacity =
-        isolatedNode === null ? 0.24 : 0.055
+      layerRailMaterialRef.current.opacity = isolatedNode === null ? 0.24 : 0.055
     }
 
     if (lastIsolatedNodeRef.current !== isolatedNode) {
@@ -880,98 +692,47 @@ export function NeuralPulseSandboxExhibit({
         let vertexCount = 0
         for (
           let pathIndex = 0;
-          pathIndex < network.pathList.length &&
-          pathCount < MAX_ISOLATION_PATHS;
+          pathIndex < network.pathList.length && pathCount < MAX_ISOLATION_PATHS;
           pathIndex += 1
         ) {
           const path = network.pathList[pathIndex]
           if (
             !path ||
-            (path.sourceNode !== isolatedNode &&
-              path.targetNode !== isolatedNode)
+            (path.sourceNode !== isolatedNode && path.targetNode !== isolatedNode)
           ) {
             continue
           }
-          temporary.color.set(
-            NEURAL_HEAD_COLORS[path.headIndex] ??
-              palette.secondary,
-          )
-          temporary.peakColor.copy(
-            path.stage >= 3 ? WINNER_COLOR : OUTPUT_COLOR,
-          )
-          for (
-            let segment = 0;
-            segment < ISOLATION_PATH_SEGMENTS;
-            segment += 1
-          ) {
+          temporary.color.set(NEURAL_HEAD_COLORS[path.headIndex] ?? palette.secondary)
+          temporary.peakColor.copy(path.stage >= 3 ? WINNER_COLOR : OUTPUT_COLOR)
+          for (let segment = 0; segment < ISOLATION_PATH_SEGMENTS; segment += 1) {
             const t0 = segment / ISOLATION_PATH_SEGMENTS
-            const t1 =
-              (segment + 1) / ISOLATION_PATH_SEGMENTS
+            const t1 = (segment + 1) / ISOLATION_PATH_SEGMENTS
             path.curve.getPoint(t0, temporary.sampleStart)
             path.curve.getPoint(t1, temporary.sampleEnd)
             const positionOffset = vertexCount * 3
-            isolationGeometry.positionValues[
-              positionOffset
-            ] = temporary.sampleStart.x
-            isolationGeometry.positionValues[
-              positionOffset + 1
-            ] = temporary.sampleStart.y
-            isolationGeometry.positionValues[
-              positionOffset + 2
-            ] = temporary.sampleStart.z
-            isolationGeometry.positionValues[
-              positionOffset + 3
-            ] = temporary.sampleEnd.x
-            isolationGeometry.positionValues[
-              positionOffset + 4
-            ] = temporary.sampleEnd.y
-            isolationGeometry.positionValues[
-              positionOffset + 5
-            ] = temporary.sampleEnd.z
-            temporary.color.set(
-              NEURAL_HEAD_COLORS[path.headIndex] ??
-                palette.secondary,
-            )
-            temporary.color.lerp(
-              temporary.peakColor,
-              t0 * 0.55,
-            )
-            isolationGeometry.colorValues[
-              positionOffset
-            ] = temporary.color.r
-            isolationGeometry.colorValues[
-              positionOffset + 1
-            ] = temporary.color.g
-            isolationGeometry.colorValues[
-              positionOffset + 2
-            ] = temporary.color.b
-            temporary.color.set(
-              NEURAL_HEAD_COLORS[path.headIndex] ??
-                palette.secondary,
-            )
-            temporary.color.lerp(
-              temporary.peakColor,
-              t1 * 0.55,
-            )
-            isolationGeometry.colorValues[
-              positionOffset + 3
-            ] = temporary.color.r
-            isolationGeometry.colorValues[
-              positionOffset + 4
-            ] = temporary.color.g
-            isolationGeometry.colorValues[
-              positionOffset + 5
-            ] = temporary.color.b
+            isolationGeometry.positionValues[positionOffset] = temporary.sampleStart.x
+            isolationGeometry.positionValues[positionOffset + 1] = temporary.sampleStart.y
+            isolationGeometry.positionValues[positionOffset + 2] = temporary.sampleStart.z
+            isolationGeometry.positionValues[positionOffset + 3] = temporary.sampleEnd.x
+            isolationGeometry.positionValues[positionOffset + 4] = temporary.sampleEnd.y
+            isolationGeometry.positionValues[positionOffset + 5] = temporary.sampleEnd.z
+            temporary.color.set(NEURAL_HEAD_COLORS[path.headIndex] ?? palette.secondary)
+            temporary.color.lerp(temporary.peakColor, t0 * 0.55)
+            isolationGeometry.colorValues[positionOffset] = temporary.color.r
+            isolationGeometry.colorValues[positionOffset + 1] = temporary.color.g
+            isolationGeometry.colorValues[positionOffset + 2] = temporary.color.b
+            temporary.color.set(NEURAL_HEAD_COLORS[path.headIndex] ?? palette.secondary)
+            temporary.color.lerp(temporary.peakColor, t1 * 0.55)
+            isolationGeometry.colorValues[positionOffset + 3] = temporary.color.r
+            isolationGeometry.colorValues[positionOffset + 4] = temporary.color.g
+            isolationGeometry.colorValues[positionOffset + 5] = temporary.color.b
             vertexCount += 2
           }
           pathCount += 1
         }
         isolationGeometry.positionAttribute.needsUpdate = true
         isolationGeometry.colorAttribute.needsUpdate = true
-        isolationGeometry.geometry.setDrawRange(
-          0,
-          vertexCount,
-        )
+        isolationGeometry.geometry.setDrawRange(0, vertexCount)
         if (isolationLineRef.current) {
           isolationLineRef.current.visible = true
         }
@@ -986,20 +747,13 @@ export function NeuralPulseSandboxExhibit({
           : isolatedNode >= HIDDEN_A_OFFSET
             ? 'a'
             : null
-    if (
-      isolatedNode !== null &&
-      isolatedLayer !== null &&
-      inspectorSpriteRef.current
-    ) {
+    if (isolatedNode !== null && isolatedLayer !== null && inspectorSpriteRef.current) {
       const nodeIndex =
-        isolatedNode -
-        (isolatedLayer === 'a'
-          ? HIDDEN_A_OFFSET
-          : HIDDEN_B_OFFSET)
+        isolatedNode - (isolatedLayer === 'a' ? HIDDEN_A_OFFSET : HIDDEN_B_OFFSET)
       const nodePosition =
-        (isolatedLayer === 'a'
+        isolatedLayer === 'a'
           ? layout.hiddenAPositions[nodeIndex]
-          : layout.hiddenBPositions[nodeIndex])
+          : layout.hiddenBPositions[nodeIndex]
       if (nodePosition) {
         const sprite = inspectorSpriteRef.current
         sprite.visible = true
@@ -1008,10 +762,7 @@ export function NeuralPulseSandboxExhibit({
         sprite.position.y += 0.24
         sprite.position.z += 0.12
         inspectorDrawTimerRef.current += safeDelta
-        if (
-          inspectorPanel &&
-          inspectorDrawTimerRef.current >= 0.1
-        ) {
+        if (inspectorPanel && inspectorDrawTimerRef.current >= 0.1) {
           inspectorDrawTimerRef.current = 0
           drawNeuralInspectorPanel(
             inspectorPanel,
@@ -1029,41 +780,23 @@ export function NeuralPulseSandboxExhibit({
 
     const gradientMesh = gradientFiberMeshRef.current
     if (gradientMesh) {
-      const showGradient =
-        gradientActive && isolatedNode === null
+      const showGradient = gradientActive && isolatedNode === null
       gradientMesh.visible = showGradient
       if (showGradient) {
         const head = 3.98 - gradientProgress * 4.3
-        for (
-          let index = 0;
-          index < network.gradientFibers.count;
-          index += 1
-        ) {
-          const coordinate =
-            network.gradientFibers.coordinates[index] ?? 0
+        for (let index = 0; index < network.gradientFibers.count; index += 1) {
+          const coordinate = network.gradientFibers.coordinates[index] ?? 0
           const distance = coordinate - head
-          const intensity = Math.exp(
-            -(distance * distance) / 0.07,
-          )
+          const intensity = Math.exp(-(distance * distance) / 0.07)
           temporary.position.set(
             network.gradientFibers.centers[index * 3] ?? 0,
             network.gradientFibers.centers[index * 3 + 1] ?? 0,
             network.gradientFibers.centers[index * 3 + 2] ?? 0,
           )
-          const qx =
-            network.gradientFibers.quaternions[index * 4] ?? 0
-          const qy =
-            network.gradientFibers.quaternions[
-              index * 4 + 1
-            ] ?? 0
-          const qz =
-            network.gradientFibers.quaternions[
-              index * 4 + 2
-            ] ?? 0
-          const qw =
-            network.gradientFibers.quaternions[
-              index * 4 + 3
-            ] ?? 1
+          const qx = network.gradientFibers.quaternions[index * 4] ?? 0
+          const qy = network.gradientFibers.quaternions[index * 4 + 1] ?? 0
+          const qz = network.gradientFibers.quaternions[index * 4 + 2] ?? 0
+          const qw = network.gradientFibers.quaternions[index * 4 + 3] ?? 1
           temporary.quaternion.set(qx, qy, qz, qw)
           const thickness = 0.0012 + intensity * 0.0105
           temporary.scale.set(
@@ -1082,10 +815,7 @@ export function NeuralPulseSandboxExhibit({
             GRADIENT_GOLD,
             clamp01(intensity * 1.25),
           )
-          temporary.color.lerp(
-            GRADIENT_EMBER,
-            clamp01(intensity * 0.25),
-          )
+          temporary.color.lerp(GRADIENT_EMBER, clamp01(intensity * 0.25))
           gradientMesh.setColorAt(index, temporary.color)
         }
         gradientMesh.instanceMatrix.needsUpdate = true
@@ -1095,53 +825,33 @@ export function NeuralPulseSandboxExhibit({
       }
     }
 
-    if (
-      gradientBurstRef.current &&
-      gradientBurstMaterialRef.current
-    ) {
+    if (gradientBurstRef.current && gradientBurstMaterialRef.current) {
       const burstProgress = clamp01(gradientAge / 0.72)
-      const burstVisible =
-        gradientActive &&
-        gradientAge >= 0 &&
-        burstProgress < 1
+      const burstVisible = gradientActive && gradientAge >= 0 && burstProgress < 1
       gradientBurstRef.current.visible = burstVisible
       if (burstVisible) {
         const burstScale = 0.45 + burstProgress * 2.6
         gradientBurstRef.current.scale.setScalar(burstScale)
-        gradientBurstMaterialRef.current.opacity =
-          (1 - burstProgress) * 0.82
+        gradientBurstMaterialRef.current.opacity = (1 - burstProgress) * 0.82
         gradientBurstMaterialRef.current.color
           .copy(GRADIENT_GOLD)
           .lerp(GRADIENT_PURPLE, burstProgress * 0.68)
       }
     }
 
-    const beamPulse =
-      Number.isFinite(inferenceAge)
-        ? Math.exp(-Math.max(0, inferenceAge - 0.25) * 0.9)
-        : 0
-    for (
-      let index = 0;
-      index < network.attentionBeams.length;
-      index += 1
-    ) {
+    const beamPulse = Number.isFinite(inferenceAge)
+      ? Math.exp(-Math.max(0, inferenceAge - 0.25) * 0.9)
+      : 0
+    for (let index = 0; index < network.attentionBeams.length; index += 1) {
       const beam = network.attentionBeams[index]
       const mesh = attentionBeamRefs.current[index]
       if (!beam || !mesh) continue
       const beamSelected = beam.sourceToken === selected
       mesh.visible = beamSelected && isolatedNode === null
-      if (
-        beamSelected &&
-        mesh.material instanceof THREE.MeshBasicMaterial
-      ) {
-        mesh.material.color.set(
-          NEURAL_HEAD_COLORS[beam.headIndex] ??
-            palette.secondary,
-        )
+      if (beamSelected && mesh.material instanceof THREE.MeshBasicMaterial) {
+        mesh.material.color.set(NEURAL_HEAD_COLORS[beam.headIndex] ?? palette.secondary)
         mesh.material.opacity =
-          0.1 +
-          beam.weight * 0.4 +
-          beamPulse * (0.06 + beam.weight * 0.16)
+          0.1 + beam.weight * 0.4 + beamPulse * (0.06 + beam.weight * 0.16)
       }
     }
 
@@ -1182,45 +892,34 @@ export function NeuralPulseSandboxExhibit({
 
     dataTimerRef.current += safeDelta
     const host = hostRef.current
-    if (host && dataTimerRef.current >= 0.1) {
+    if (diagnosticsEnabled && host && dataTimerRef.current >= 0.1) {
       dataTimerRef.current = 0
       const inferencePhase =
         trainingMode === 'backprop' && gradientActive
           ? 'backprop'
           : !Number.isFinite(inferenceAge)
-          ? 'idle'
-          : inferenceAge < 0.9
-            ? 'input'
-            : inferenceAge < 1.75
-              ? 'attention'
-              : inferenceAge < 2.7
-                ? 'hidden'
-                : inferenceAge < 3.7
-                  ? 'logits'
-                  : 'settled'
+            ? 'idle'
+            : inferenceAge < 0.9
+              ? 'input'
+              : inferenceAge < 1.75
+                ? 'attention'
+                : inferenceAge < 2.7
+                  ? 'hidden'
+                  : inferenceAge < 3.7
+                    ? 'logits'
+                    : 'settled'
       host.dataset.neuralSelectedToken = String(selected)
       host.dataset.neuralWinner = String(selectedWinner)
       host.dataset.neuralTrainingMode = trainingMode
       host.dataset.neuralInferencePhase = inferencePhase
-      host.dataset.neuralGradientActive = String(
-        gradientActive,
-      )
-      host.dataset.neuralGradientProgress =
-        gradientProgress.toFixed(3)
-      host.dataset.neuralPhotonDirection = gradientActive
-        ? 'reverse'
-        : 'forward'
+      host.dataset.neuralGradientActive = String(gradientActive)
+      host.dataset.neuralGradientProgress = gradientProgress.toFixed(3)
+      host.dataset.neuralPhotonDirection = gradientActive ? 'reverse' : 'forward'
       host.dataset.neuralActiveFlashes = String(activeFlashCount)
-      host.dataset.neuralPhotonTransitions = String(
-        photonTransitionRef.current,
-      )
-      host.dataset.neuralMaxActivation =
-        maximumActivation.toFixed(3)
-      host.dataset.neuralOutputProbability =
-        maximumProbability.toFixed(4)
-      host.dataset.neuralActivePhotons = String(
-        activePhotonCount,
-      )
+      host.dataset.neuralPhotonTransitions = String(photonTransitionRef.current)
+      host.dataset.neuralMaxActivation = maximumActivation.toFixed(3)
+      host.dataset.neuralOutputProbability = maximumProbability.toFixed(4)
+      host.dataset.neuralActivePhotons = String(activePhotonCount)
       for (let index = 0; index < NEURAL_INPUT_COUNT; index += 1) {
         const mesh = inputNodeRefs.current[index]
         if (!mesh) {
@@ -1230,16 +929,10 @@ export function NeuralPulseSandboxExhibit({
         mesh.getWorldPosition(temporary.position)
         temporary.position.project(state.camera)
         inputNdcRef.current[index] =
-          `${temporary.position.x.toFixed(4)},` +
-          temporary.position.y.toFixed(4)
+          `${temporary.position.x.toFixed(4)},` + temporary.position.y.toFixed(4)
       }
-      host.dataset.neuralInputNdc =
-        inputNdcRef.current.join(';')
-      for (
-        let index = 0;
-        index < NEURAL_HIDDEN_COUNT;
-        index += 1
-      ) {
+      host.dataset.neuralInputNdc = inputNdcRef.current.join(';')
+      for (let index = 0; index < NEURAL_HIDDEN_COUNT; index += 1) {
         const positionA = layout.hiddenAPositions[index]
         const positionB = layout.hiddenBPositions[index]
         if (positionA) {
@@ -1248,39 +941,28 @@ export function NeuralPulseSandboxExhibit({
             .applyMatrix4(networkGroup.matrixWorld)
             .project(state.camera)
           hiddenNdcRef.current[index] =
-            `${temporary.position.x.toFixed(4)},` +
-            temporary.position.y.toFixed(4)
+            `${temporary.position.x.toFixed(4)},` + temporary.position.y.toFixed(4)
         }
         if (positionB) {
           temporary.position
             .copy(positionB)
             .applyMatrix4(networkGroup.matrixWorld)
             .project(state.camera)
-          hiddenNdcRef.current[
-            NEURAL_HIDDEN_COUNT + index
-          ] =
-            `${temporary.position.x.toFixed(4)},` +
-            temporary.position.y.toFixed(4)
+          hiddenNdcRef.current[NEURAL_HIDDEN_COUNT + index] =
+            `${temporary.position.x.toFixed(4)},` + temporary.position.y.toFixed(4)
         }
       }
-      host.dataset.neuralHiddenNdc =
-        hiddenNdcRef.current.join(';')
+      host.dataset.neuralHiddenNdc = hiddenNdcRef.current.join(';')
       if (isolatedNode === null || isolatedLayer === null) {
         host.dataset.neuralIsolatedNode = 'none'
         host.dataset.neuralIsolationFunction = 'none'
         host.dataset.neuralIsolationActivation = '0.000'
       } else {
         const nodeIndex =
-          isolatedNode -
-          (isolatedLayer === 'a'
-            ? HIDDEN_A_OFFSET
-            : HIDDEN_B_OFFSET)
-        host.dataset.neuralIsolatedNode =
-          `hidden-${isolatedLayer}-${nodeIndex}`
-        host.dataset.neuralIsolationFunction =
-          isolatedLayer === 'a' ? 'gelu' : 'swish'
-        host.dataset.neuralIsolationActivation =
-          nodeActivation[isolatedNode].toFixed(3)
+          isolatedNode - (isolatedLayer === 'a' ? HIDDEN_A_OFFSET : HIDDEN_B_OFFSET)
+        host.dataset.neuralIsolatedNode = `hidden-${isolatedLayer}-${nodeIndex}`
+        host.dataset.neuralIsolationFunction = isolatedLayer === 'a' ? 'gelu' : 'swish'
+        host.dataset.neuralIsolationActivation = nodeActivation[isolatedNode].toFixed(3)
       }
     }
   })
@@ -1290,7 +972,7 @@ export function NeuralPulseSandboxExhibit({
       ref={sceneGroupRef}
       position={[0, -0.16, 0]}
       rotation={[0.18, 0, 0]}
-      scale={mode === 'darkroom' ? 1.02 : 0.9}
+      scale={1.02}
     >
       <mesh position={[0, -0.42, -0.02]}>
         <circleGeometry args={[1.58, 96]} />
@@ -1304,10 +986,7 @@ export function NeuralPulseSandboxExhibit({
           opacity={0.9}
         />
       </mesh>
-      <mesh
-        position={[0, -0.416, -0.02]}
-        rotation={[-Math.PI / 2, 0, 0]}
-      >
+      <mesh position={[0, -0.416, -0.02]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[1.36, 1.52, 128]} />
         <meshBasicMaterial
           color={palette.secondary}
@@ -1321,10 +1000,7 @@ export function NeuralPulseSandboxExhibit({
       </mesh>
 
       <group ref={networkGroupRef}>
-        <lineSegments
-          geometry={layout.layerRailGeometry}
-          renderOrder={1}
-        >
+        <lineSegments geometry={layout.layerRailGeometry} renderOrder={1}>
           <lineBasicMaterial
             ref={layerRailMaterialRef}
             vertexColors
@@ -1335,10 +1011,7 @@ export function NeuralPulseSandboxExhibit({
             toneMapped={false}
           />
         </lineSegments>
-        <lineSegments
-          geometry={network.fiberGeometry}
-          renderOrder={2}
-        >
+        <lineSegments geometry={network.fiberGeometry} renderOrder={2}>
           <lineBasicMaterial
             ref={fiberMaterialRef}
             vertexColors

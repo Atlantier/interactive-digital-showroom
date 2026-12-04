@@ -16,3 +16,5 @@ createRoot(document.getElementById('root')!).render(
     </RootErrorBoundary>
   </StrictMode>,
 )
+
+import './styles/interaction.css'

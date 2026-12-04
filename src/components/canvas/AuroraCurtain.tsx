@@ -263,8 +263,10 @@ export function AuroraCurtain() {
   const performanceTier = useAppStore((state) => state.performanceTier)
   const targetColors = useMemo(() => presetColors(preset), [preset])
   const geometry = useMemo(createCurtainGeometry, [])
+  const initialPaletteRef = useRef({ preset })
+  initialPaletteRef.current = { preset }
   const material = useMemo(() => {
-    const initial = presetColors(preset)
+    const initial = presetColors(initialPaletteRef.current.preset)
     return new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
@@ -304,11 +306,11 @@ export function AuroraCurtain() {
   useFrame((state, delta) => {
     const mesh = meshRef.current
     if (!mesh) return
-    const elapsed = state.clock.elapsedTime
+    const elapsed = reducedMotion ? 0 : state.clock.elapsedTime
     const blend = 1 - Math.exp(-Math.min(delta, 0.1) * 3.5)
     const uniforms = material.uniforms
     uniforms.uTime.value = elapsed
-    uniforms.uMotionScale.value = reducedMotion ? 0.18 : 1
+    uniforms.uMotionScale.value = reducedMotion ? 0 : 1
     uniforms.uAudioEnergy.value = soundEngine.readEnergyEnvelope()
     uniforms.uIntensity.value =
       performanceTier === 'high' ? 0.94 : 0.64

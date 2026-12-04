@@ -17,19 +17,19 @@ import {
   type VfxPreset,
 } from '../data/vfxPresets'
 
-export type PerformanceTier = 'high' | 'medium'
+type PerformanceTier = 'high' | 'medium'
 
-export interface TransientPointer {
+interface TransientPointer {
   x: number
   y: number
 }
 
-export interface TransientPointerPixels {
+interface TransientPointerPixels {
   x: number
   y: number
 }
 
-export interface TransientState {
+interface TransientState {
   pointer: TransientPointer
   pointerPixels: TransientPointerPixels
   pointerVelocity: TransientPointer
@@ -41,7 +41,7 @@ export interface TransientState {
   vscroll: number
 }
 
-export interface VisualPreferences {
+interface VisualPreferences {
   accentTheme: AccentTheme
   vfxPreset: VfxPreset
   gravityMode: GravityMode
@@ -50,10 +50,13 @@ export interface VisualPreferences {
 interface AppState {
   soundEnabled: boolean
   performanceTier: PerformanceTier
+  qualityMode: 'auto' | PerformanceTier
+  setQualityMode: (mode: 'auto' | PerformanceTier) => void
   activeSection: string
   fpsMonitorEnabled: boolean
   telemetryOpen: boolean
   commandPaletteOpen: boolean
+  mobileNavigationOpen: boolean
   qualityNoticeVisible: boolean
   accentTheme: AccentTheme
   vfxPreset: VfxPreset
@@ -61,8 +64,6 @@ interface AppState {
   fps: number
   transient: TransientState
   setSoundEnabled: (enabled: boolean) => void
-  toggleSound: () => void
-  setPerformanceTier: (tier: PerformanceTier) => void
   applyPerformanceDowngrade: () => void
   setActiveSection: (section: string) => void
   toggleFpsMonitor: () => void
@@ -70,6 +71,7 @@ interface AppState {
   setTelemetryOpen: (open: boolean) => void
   toggleCommandPalette: () => void
   setCommandPaletteOpen: (open: boolean) => void
+  setMobileNavigationOpen: (open: boolean) => void
   setAccentTheme: (theme: AccentTheme) => void
   setVfxPreset: (preset: VfxPreset) => void
   setGravityMode: (mode: GravityMode) => void
@@ -88,7 +90,7 @@ interface AppState {
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value))
 
-export const VISUAL_PREFERENCES_STORAGE_KEY =
+const VISUAL_PREFERENCES_STORAGE_KEY =
   'node01:visual-preferences'
 
 const DEFAULT_VISUAL_PREFERENCES: VisualPreferences = {
@@ -150,7 +152,7 @@ function getVisualPreferenceStorage() {
   }
 }
 
-export function detectPerformanceTier(): PerformanceTier {
+function detectPerformanceTier(): PerformanceTier {
   if (typeof window === 'undefined') return 'high'
 
   const navigatorWithMemory = window.navigator as Navigator & {
@@ -188,10 +190,13 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       soundEnabled: false,
       performanceTier: detectPerformanceTier(),
+      qualityMode: 'auto',
+      setQualityMode: (qualityMode) => set({ qualityMode, performanceTier: qualityMode === 'auto' ? detectPerformanceTier() : qualityMode }),
       activeSection: 'home',
       fpsMonitorEnabled: false,
       telemetryOpen: false,
       commandPaletteOpen: false,
+      mobileNavigationOpen: false,
       qualityNoticeVisible: false,
       accentTheme: DEFAULT_VISUAL_PREFERENCES.accentTheme,
       vfxPreset: DEFAULT_VISUAL_PREFERENCES.vfxPreset,
@@ -199,13 +204,9 @@ export const useAppStore = create<AppState>()(
       fps: 0,
       transient: transientState,
       setSoundEnabled: (soundEnabled) => set({ soundEnabled }),
-      toggleSound: () =>
-        set((state) => ({ soundEnabled: !state.soundEnabled })),
-      setPerformanceTier: (performanceTier) =>
-        set({ performanceTier }),
       applyPerformanceDowngrade: () =>
         set((state) =>
-          state.performanceTier === 'high'
+          state.performanceTier === 'high' && state.qualityMode === 'auto'
             ? {
                 performanceTier: 'medium',
                 qualityNoticeVisible: true,
@@ -228,6 +229,8 @@ export const useAppStore = create<AppState>()(
         })),
       setCommandPaletteOpen: (commandPaletteOpen) =>
         set({ commandPaletteOpen }),
+      setMobileNavigationOpen: (mobileNavigationOpen) =>
+        set({ mobileNavigationOpen }),
       setAccentTheme: (accentTheme) => set({ accentTheme }),
       setVfxPreset: (vfxPreset) => set({ vfxPreset }),
       setGravityMode: (gravityMode) => set({ gravityMode }),

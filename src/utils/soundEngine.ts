@@ -1,27 +1,12 @@
 import { AUDIO_STAGE_PAD_FREQUENCIES } from '../data/audioStage'
 
-export type SoundEvent =
+type SoundEvent =
   | 'hoverTick'
   | 'cardActivate'
   | 'localeConfirm'
   | 'physicsCollision'
   | 'ropeSnap'
   | 'laserPulse'
-
-export interface SoundEngineDiagnostics {
-  initialized: boolean
-  state: AudioContextState | 'uninitialized'
-  masterVolume: number
-  compressorRatio: number
-  throttleWindowMs: number
-  triggerCounts: Record<SoundEvent, number>
-  analyserReady: boolean
-  audioEnergy: number
-  audioPeak: number
-  arpeggiatorRunning: boolean
-  stageAnalyserReady: boolean
-  stageAnalyserFftSize: number
-}
 
 type AudioWindow = Window & {
   webkitAudioContext?: typeof AudioContext
@@ -36,7 +21,7 @@ const SPECTRUM_BANDS: ReadonlyArray<readonly [number, number]> = [
   [7_000, 16_000],
 ]
 
-export class SoundEngine {
+class SoundEngine {
   private static instance: SoundEngine | null = null
 
   private context: AudioContext | null = null
@@ -53,6 +38,8 @@ export class SoundEngine {
   private stageWaveformData: Uint8Array<ArrayBuffer> | null = null
   private arpeggiatorTimer: number | null = null
   private transientTimers = new Set<number>()
+  private stageVoices = new Set<readonly OscillatorNode[]>()
+  private stagePadSequence = 0
   private arpeggiatorRunning = false
   private arpeggiatorMuted = true
   private arpeggiatorBpm = 104
@@ -69,14 +56,6 @@ export class SoundEngine {
     physicsCollision: Number.NEGATIVE_INFINITY,
     ropeSnap: Number.NEGATIVE_INFINITY,
     laserPulse: Number.NEGATIVE_INFINITY,
-  }
-  private triggerCounts: Record<SoundEvent, number> = {
-    hoverTick: 0,
-    cardActivate: 0,
-    localeConfirm: 0,
-    physicsCollision: 0,
-    ropeSnap: 0,
-    laserPulse: 0,
   }
 
   private constructor() {}
@@ -99,34 +78,6 @@ export class SoundEngine {
       }
     }
     return context.state === 'running'
-  }
-
-  setMasterVolume(value: number) {
-    this.masterVolume = Math.min(1, Math.max(0, value))
-    if (this.masterGain && this.context) {
-      this.masterGain.gain.setTargetAtTime(
-        this.masterVolume,
-        this.context.currentTime,
-        0.015,
-      )
-    }
-  }
-
-  getDiagnostics(): SoundEngineDiagnostics {
-    return {
-      initialized: this.context !== null,
-      state: this.context?.state ?? 'uninitialized',
-      masterVolume: this.masterVolume,
-      compressorRatio: this.compressor?.ratio.value ?? 0,
-      throttleWindowMs: THROTTLE_WINDOW_MS,
-      triggerCounts: { ...this.triggerCounts },
-      analyserReady: this.analyser !== null,
-      audioEnergy: this.audioEnergy,
-      audioPeak: this.audioPeak,
-      arpeggiatorRunning: this.arpeggiatorRunning,
-      stageAnalyserReady: this.stageAnalyser !== null,
-      stageAnalyserFftSize: this.stageAnalyser?.fftSize ?? 0,
-    }
   }
 
   readEnergyEnvelope(now = performance.now()) {
@@ -240,18 +191,21 @@ export class SoundEngine {
     return context.state === 'running'
   }
 
-  async startArpeggiator(muted = true, bpm = 104) {
+  async startArpeggiator(readSettings: () => { muted: boolean; bpm: number } | null) {
     const context = this.ensureContext()
     if (!context) return false
-    if (context.state === 'suspended') {
+    if (context.state !== 'running') {
       try {
         await context.resume()
       } catch {
         return false
       }
     }
-    this.setArpeggiatorTempo(bpm)
-    this.setArpeggiatorMuted(muted)
+    if (context.state !== 'running' || this.context !== context) return false
+    const settings = readSettings()
+    if (!settings) return false
+    this.setArpeggiatorTempo(settings.bpm)
+    this.setArpeggiatorMuted(settings.muted)
     if (this.arpeggiatorRunning) return true
     if (!this.stageSynthBus || !this.stageAnalyser) return false
 
@@ -275,6 +229,7 @@ export class SoundEngine {
 
   stopArpeggiator() {
     this.arpeggiatorRunning = false
+    this.stagePadSequence += 1
     if (
       this.arpeggiatorTimer !== null &&
       typeof window !== 'undefined'
@@ -285,12 +240,17 @@ export class SoundEngine {
       this.arpeggiatorTimer = null
     }
     if (this.stageSynthBus && this.context) {
+      const now = this.context.currentTime
       this.stageSynthBus.gain.setTargetAtTime(
         0.0001,
-        this.context.currentTime,
+        now,
         0.035,
       )
+      for (const oscillators of this.stageVoices) {
+        for (const oscillator of oscillators) oscillator.stop(now + 0.035)
+      }
     }
+    this.stageVoices.clear()
   }
 
   dispose() {
@@ -341,20 +301,23 @@ export class SoundEngine {
     }
   }
 
-  async playStagePad(padIndex: number, muted = true) {
+  async playStagePad(padIndex: number, readMuted: () => boolean | null) {
     const context = this.ensureContext()
     if (!context) return false
-    if (context.state === 'suspended') {
+    if (context.state !== 'running') {
       try {
         await context.resume()
       } catch {
         return false
       }
     }
-    if (context.state !== 'running') return false
+    if (context.state !== 'running' || this.context !== context) return false
+    const muted = readMuted()
+    if (muted === null) return false
 
     const bus = this.stageSynthBus
     if (!bus) return false
+    const sequence = ++this.stagePadSequence
     const normalizedPad = Math.max(
       0,
       Math.min(
@@ -439,7 +402,7 @@ export class SoundEngine {
     const finalOscillator =
       oscillators[oscillators.length - 1]
     if (finalOscillator) {
-      this.disconnectWhenEnded(finalOscillator, [
+      this.trackStageVoice(finalOscillator, oscillators, [
         ...oscillators,
         ...voiceGains,
         padGain,
@@ -450,6 +413,7 @@ export class SoundEngine {
     if (typeof window !== 'undefined') {
       this.scheduleTransient(() => {
         if (
+          sequence === this.stagePadSequence &&
           !this.arpeggiatorRunning &&
           this.stageSynthBus === bus &&
           this.context
@@ -480,10 +444,6 @@ export class SoundEngine {
       160,
       Math.max(56, Number.isFinite(bpm) ? bpm : 104),
     )
-  }
-
-  isArpeggiatorRunning() {
-    return this.arpeggiatorRunning
   }
 
   playHoverTick() {
@@ -899,7 +859,7 @@ export class SoundEngine {
     tineGain.connect(electricPianoFilter)
     tineOscillator.start(start)
     tineOscillator.stop(start + 0.2)
-    this.disconnectWhenEnded(bodyOscillator, [
+    this.trackStageVoice(bodyOscillator, [bodyOscillator, tineOscillator], [
       bodyOscillator,
       tineOscillator,
       electricPianoGain,
@@ -947,7 +907,7 @@ export class SoundEngine {
     bassSubOscillator.start(start)
     bassOscillator.stop(start + bassDuration + 0.02)
     bassSubOscillator.stop(start + bassDuration + 0.02)
-    this.disconnectWhenEnded(bassSubOscillator, [
+    this.trackStageVoice(bassSubOscillator, [bassOscillator, bassSubOscillator], [
       bassGain,
       bassFilter,
       bassOscillator,
@@ -964,7 +924,12 @@ export class SoundEngine {
       (window as AudioWindow).webkitAudioContext
     if (!AudioContextClass) return null
 
-    const context = new AudioContextClass()
+    let context: AudioContext
+    try {
+      context = new AudioContextClass()
+    } catch {
+      return null
+    }
     const compressor = context.createDynamicsCompressor()
     compressor.threshold.setValueAtTime(-18, context.currentTime)
     compressor.knee.setValueAtTime(16, context.currentTime)
@@ -1040,6 +1005,18 @@ export class SoundEngine {
     )
   }
 
+  private trackStageVoice(
+    finalOscillator: OscillatorNode,
+    oscillators: readonly OscillatorNode[],
+    nodes: readonly AudioNode[],
+  ) {
+    this.stageVoices.add(oscillators)
+    this.disconnectWhenEnded(finalOscillator, nodes)
+    finalOscillator.addEventListener('ended', () => {
+      this.stageVoices.delete(oscillators)
+    }, { once: true })
+  }
+
   private scheduleTransient(callback: () => void, delayMs: number) {
     if (typeof window === 'undefined') return
     const timer = window.setTimeout(() => {
@@ -1067,7 +1044,7 @@ export class SoundEngine {
 
   private resumeContext(context: AudioContext) {
     if (context.state === 'suspended') {
-      void context.resume()
+      void context.resume().catch(() => undefined)
     }
   }
 
@@ -1078,7 +1055,6 @@ export class SoundEngine {
       return false
     }
     this.lastTriggered[event] = now
-    this.triggerCounts[event] += 1
     return true
   }
 }

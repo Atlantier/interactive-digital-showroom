@@ -43,7 +43,10 @@ import {
   type GalleryExhibitId,
 } from '../../store/useGalleryStore'
 import { useInterfaceSound } from '../../hooks/useInterfaceSound'
+import { usePageVisibility } from '../../hooks/usePageVisibility'
+import { isScrollLocked } from '../../hooks/useScrollLock'
 import { useSmoothScroll } from '../layout/SmoothScroll'
+import { subscribeFrame } from '../../utils/frameScheduler'
 
 const DOCK_ICONS: Record<GalleryExhibitId, LucideIcon> = {
   'prism-caustics': Sparkles,
@@ -67,7 +70,7 @@ const DOCK_COLORS = [
   '#ffd86b',
 ] as const
 
-export function OpticalTourDirector() {
+export function OpticalTourDirector({ galleryReady }: { galleryReady: boolean }) {
   const { t } = useI18n()
   const reducedMotion = useReducedMotion()
   const lenis = useSmoothScroll()
@@ -75,9 +78,14 @@ export function OpticalTourDirector() {
   const commandPaletteOpen = useAppStore(
     (state) => state.commandPaletteOpen,
   )
+  const mobileNavigationOpen = useAppStore((state) => state.mobileNavigationOpen)
+  const caseStudyOpen = useGalleryUiStore((state) => state.activeCaseStudyId !== null)
+  const pageVisible = usePageVisibility()
   const activeExhibitId = useGalleryUiStore(
     (state) => state.activeExhibitId,
   )
+  const darkroomReadyId = useGalleryUiStore((state) => state.darkroomReadyExhibitId)
+  const darkroomVisible = useGalleryUiStore((state) => state.darkroomSceneVisible)
   const isTourActive = useGalleryUiStore(
     (state) => state.isTourActive,
   )
@@ -117,18 +125,21 @@ export function OpticalTourDirector() {
   const [galleryInView, setGalleryInView] = useState(false)
   const [viewportExhibitIndex, setViewportExhibitIndex] =
     useState(0)
+  const [visibleChapter, setVisibleChapter] = useState<number | null>(null)
   const [dockExpanded, setDockExpanded] = useState(false)
   const [liveAnnouncement, setLiveAnnouncement] = useState('')
   const progressRef = useRef<HTMLSpanElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
-  const hudRef = useRef<HTMLDivElement>(null)
   const elapsedRef = useRef(0)
-  const lastTickRef = useRef(0)
   const lastStepRef = useRef(-1)
   const climaxFiredRef = useRef(false)
   const lastAnnouncedIndexRef = useRef<number | null>(null)
   const tourWasActiveRef = useRef(false)
   const currentExhibit = GALLERY_EXHIBITS[opticalTourIndex]
+  const overlayOpen = commandPaletteOpen || mobileNavigationOpen || caseStudyOpen
+  const chapterReady = opticalTourMode === 'darkroom'
+    ? darkroomVisible && darkroomReadyId === currentExhibit.id
+    : galleryReady && visibleChapter === opticalTourIndex
   const currentExhibitName =
     t.gallery.exhibits[currentExhibit.id].name
   const activeExhibitIndex = activeExhibitId
@@ -161,7 +172,7 @@ export function OpticalTourDirector() {
     }
 
     tourWasActiveRef.current = true
-    if (lastAnnouncedIndexRef.current === opticalTourIndex) {
+    if (!chapterReady || lastAnnouncedIndexRef.current === opticalTourIndex) {
       return
     }
 
@@ -174,6 +185,7 @@ export function OpticalTourDirector() {
       }),
     )
   }, [
+    chapterReady,
     currentExhibitName,
     directorCopy.announcementChapter,
     directorCopy.announcementEnded,
@@ -202,7 +214,7 @@ export function OpticalTourDirector() {
   ])
 
   useEffect(() => {
-    const media = window.matchMedia('(min-width: 640px)')
+    const media = window.matchMedia('(min-width: 640px) and (min-height: 601px)')
     const syncExpanded = () => setDockExpanded(media.matches)
     syncExpanded()
     media.addEventListener('change', syncExpanded)
@@ -224,22 +236,14 @@ export function OpticalTourDirector() {
   }, [])
 
   useEffect(() => {
-    let intersectionObserver: IntersectionObserver | null = null
-    let mutationObserver: MutationObserver | null = null
-
-    const observePedestals = () => {
+      if (!galleryReady) return
       const pedestals = Array.from(
         document.querySelectorAll<HTMLElement>(
           '[data-exhibit-pedestal]',
         ),
       )
-      if (pedestals.length === 0) return false
-
-      intersectionObserver?.disconnect()
-      mutationObserver?.disconnect()
-      mutationObserver = null
       const ratios = new Map<number, number>()
-      intersectionObserver = new IntersectionObserver(
+      const intersectionObserver = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
             if (!(entry.target instanceof HTMLElement)) continue
@@ -267,38 +271,21 @@ export function OpticalTourDirector() {
         },
       )
       pedestals.forEach((pedestal) => {
-        intersectionObserver?.observe(pedestal)
+        intersectionObserver.observe(pedestal)
       })
-      return true
-    }
-
-    if (!observePedestals()) {
-      mutationObserver = new MutationObserver(() => {
-        observePedestals()
-      })
-      mutationObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-      })
-    }
-
-    return () => {
-      intersectionObserver?.disconnect()
-      mutationObserver?.disconnect()
-    }
-  }, [])
+      return () => intersectionObserver.disconnect()
+  }, [galleryReady])
 
   const scrollToExhibit = useCallback(
     (index: number) => {
       const exhibit = GALLERY_EXHIBITS[index]
-      if (!exhibit) return
+      if (!exhibit || isScrollLocked()) return
       const element =
         document.querySelector<HTMLElement>(
         `[data-exhibit-pedestal][data-exhibit-index="${index}"]`,
         ) ?? document.getElementById('gallery')
       if (!element) return
       if (lenis) {
-        lenis.start()
         lenis.scrollTo(element, {
           offset: -112,
           duration: reducedMotion ? 0 : 1.2,
@@ -314,74 +301,68 @@ export function OpticalTourDirector() {
   )
 
   useEffect(() => {
-    if (!isTourActive) return
-    if (opticalTourMode === 'darkroom') {
-      setActiveExhibitId(currentExhibit.id)
-      return
-    }
-    setActiveExhibitId(null)
+    if (!isTourActive || opticalTourMode !== 'gallery' || overlayOpen) return
     const frame = window.requestAnimationFrame(() => {
       scrollToExhibit(opticalTourIndex)
     })
-    const mutation = new MutationObserver(() => {
-      if (
-        !document.querySelector(
-          '[data-exhibit-pedestal]',
-        )
-      ) {
-        return
-      }
-      mutation.disconnect()
-      scrollToExhibit(opticalTourIndex)
-    })
-    mutation.observe(document.body, {
-      childList: true,
-      subtree: true,
-    })
+    const pedestal = galleryReady
+      ? document.querySelector(`[data-exhibit-pedestal][data-exhibit-index="${opticalTourIndex}"]`)
+      : null
+    const observer = pedestal
+      ? new IntersectionObserver(([entry]) => {
+          setVisibleChapter(entry.intersectionRatio >= 0.08 ? opticalTourIndex : null)
+        }, { threshold: [0, 0.08], rootMargin: '-76px 0px 0px' })
+      : null
+    if (pedestal) observer?.observe(pedestal)
     return () => {
       window.cancelAnimationFrame(frame)
-      mutation.disconnect()
+      observer?.disconnect()
+      setVisibleChapter(null)
     }
   }, [
-    currentExhibit.id,
+    galleryReady,
     isTourActive,
     opticalTourIndex,
     opticalTourMode,
+    overlayOpen,
     scrollToExhibit,
-    setActiveExhibitId,
   ])
 
   useEffect(() => {
-    if (!isTourActive || opticalTourPaused || commandPaletteOpen) {
+    if (!isTourActive) {
+      lastStepRef.current = -1
       return
     }
     if (lastStepRef.current !== opticalTourIndex) {
-      lastStepRef.current = opticalTourIndex
       elapsedRef.current = 0
-      lastTickRef.current = performance.now()
       climaxFiredRef.current = false
     }
-    let animationFrame = 0
-    const tick = (now: number) => {
-      const delta = Math.min(250, now - lastTickRef.current)
-      lastTickRef.current = now
+    let shownTenth = -1
+    const updateProgress = () => {
+      if (progressRef.current) {
+        const progress = elapsedRef.current / OPTICAL_TOUR_STEP_MS
+        progressRef.current.style.transform = `scaleX(${progress.toFixed(4)})`
+      }
+      const tenth = Math.floor(elapsedRef.current / 100)
+      if (clockRef.current && tenth !== shownTenth) {
+        shownTenth = tenth
+        clockRef.current.textContent = `${(tenth / 10).toFixed(1)} / 6.0`
+      }
+    }
+    updateProgress()
+    if (!chapterReady || opticalTourPaused || overlayOpen || !pageVisible) {
+      return
+    }
+    lastStepRef.current = opticalTourIndex
+    let lastTick = performance.now()
+    const unsubscribe = subscribeFrame((now) => {
+      const delta = Math.max(0, Math.min(250, now - lastTick))
+      lastTick = now
       elapsedRef.current = Math.min(
         OPTICAL_TOUR_STEP_MS,
         elapsedRef.current + delta,
       )
-      const progress = elapsedRef.current / OPTICAL_TOUR_STEP_MS
-      if (progressRef.current) {
-        progressRef.current.style.transform =
-          `scaleX(${progress.toFixed(4)})`
-      }
-      if (clockRef.current) {
-        clockRef.current.textContent =
-          `${(elapsedRef.current / 1_000).toFixed(1)} / 6.0`
-      }
-      if (hudRef.current) {
-        hudRef.current.dataset.opticalTourElapsed =
-          (elapsedRef.current / 1_000).toFixed(2)
-      }
+      updateProgress()
       if (
         !climaxFiredRef.current &&
         elapsedRef.current >= OPTICAL_TOUR_CLIMAX_MS
@@ -390,21 +371,21 @@ export function OpticalTourDirector() {
         triggerOpticalTourClimax(currentExhibit.id)
       }
       if (elapsedRef.current >= OPTICAL_TOUR_STEP_MS) {
+        unsubscribe()
         advanceOpticalTour()
-        return
       }
-      animationFrame = window.requestAnimationFrame(tick)
-    }
-    lastTickRef.current = performance.now()
-    animationFrame = window.requestAnimationFrame(tick)
-    return () => window.cancelAnimationFrame(animationFrame)
+    })
+    return unsubscribe
   }, [
     advanceOpticalTour,
-    commandPaletteOpen,
+    chapterReady,
+    cinemaCleanView,
     currentExhibit.id,
     isTourActive,
     opticalTourIndex,
     opticalTourPaused,
+    overlayOpen,
+    pageVisible,
     triggerOpticalTourClimax,
   ])
 
@@ -468,12 +449,12 @@ export function OpticalTourDirector() {
       <AnimatePresence>
         {isTourActive && !commandPaletteOpen && !cinemaCleanView ? (
           <motion.div
-            ref={hudRef}
             data-optical-tour-hud
             role="region"
             aria-label={directorCopy.live}
             data-optical-tour-active="true"
             data-optical-tour-index={opticalTourIndex}
+            data-optical-tour-ready={chapterReady ? 'true' : 'false'}
             data-optical-tour-paused={
               opticalTourPaused ? 'true' : 'false'
             }
@@ -534,7 +515,7 @@ export function OpticalTourDirector() {
                   </p>
                 </div>
                 <div className="mt-1.5 flex items-center gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
-                  <span>{directorCopy.autoClimax}</span>
+                  <span>{chapterReady ? directorCopy.autoClimax : directorCopy.waitingForChapter}</span>
                   <span className="size-1 bg-[#ffd36a] shadow-[0_0_8px_#ffd36a]" />
                   <span className="truncate">
                     {currentExhibit.formula}
@@ -645,6 +626,7 @@ export function OpticalTourDirector() {
                 </span>
                 <span className="sr-only">{directorCopy.quickDock}</span>
                 <ChevronDown
+                  data-dock-chevron
                   size={16}
                   strokeWidth={1.7}
                   className={cn(

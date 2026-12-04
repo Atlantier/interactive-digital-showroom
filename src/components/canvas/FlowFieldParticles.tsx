@@ -475,7 +475,7 @@ export function FlowFieldParticles({
 
     const transient = readTransientState()
     const time = state.clock.elapsedTime
-    const motionScale = reducedMotion ? 0.12 : 1
+    const motionScale = reducedMotion ? 0 : 1
     const dt = Math.min(delta, 1 / 30)
     const compact = viewportWidth < 768
 

@@ -1,22 +1,15 @@
+import { diagnosticsEnabled } from '../../../utils/diagnostics'
 import { useFrame, useThree } from '@react-three/fiber'
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  type RefObject,
-} from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { getVfxPreset } from '../../../data/vfxPresets'
-import {
-  formatTranslation,
-  useI18n,
-} from '../../../i18n/useI18n'
+import { formatTranslation, useI18n } from '../../../i18n/useI18n'
 import { useAppStore } from '../../../store/useAppStore'
+import { useGalleryStore, type ExhibitMeta } from '../../../store/useGalleryStore'
 import {
-  useGalleryStore,
-  type ExhibitMeta,
-} from '../../../store/useGalleryStore'
-import { getEffectiveGalleryTimeScale } from '../../../utils/motionPreferences'
+  getEffectiveGalleryTimeScale,
+  getAmbientMotionTime,
+} from '../../../utils/motionPreferences'
 import { wavelengthToRgb } from '../../../utils/optics'
 import {
   MAX_SEGMENTS,
@@ -41,7 +34,8 @@ import {
   paintPowerLabel,
 } from './rayBounceMazeRuntime'
 import { OpticalElementAssembly } from './rayBounceMazeVisuals'
-import type { GalleryPointerState } from '../OpticalExhibitScene'
+import { registerRayMazeInteraction } from '../../../utils/rayMazeInteraction'
+import type { GalleryPointerState } from '../gallerySceneTypes'
 
 const LAYOUT_TWEEN_DURATION = 0.9
 const ZERO_DIRECTION = new THREE.Vector3(0, 1, 0)
@@ -212,35 +206,22 @@ function createPhotonTargets(): PhotonTarget[] {
 export function RayBounceMazeExhibit({
   exhibit,
   pointerRef,
-  mode = 'pedestal',
 }: {
   exhibit: ExhibitMeta
   pointerRef: RefObject<GalleryPointerState>
-  mode?: 'pedestal' | 'darkroom'
 }) {
   const gl = useThree((state) => state.gl)
   const camera = useThree((state) => state.camera)
   const { t } = useI18n()
   const rayMazeCopy = t.gallery.rayMazeInteraction
-  const performanceTier = useAppStore(
-    (state) => state.performanceTier,
-  )
+  const performanceTier = useAppStore((state) => state.performanceTier)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
-  const activeExhibitId = useGalleryStore(
-    (state) => state.activeExhibitId,
-  )
-  const rayMazeLayoutIndex = useGalleryStore(
-    (state) => state.rayMazeLayoutIndex,
-  )
-  const rayMazeShufflePulse = useGalleryStore(
-    (state) => state.rayMazeShufflePulse,
-  )
+  const activeExhibitId = useGalleryStore((state) => state.activeExhibitId)
+  const rayMazeLayoutIndex = useGalleryStore((state) => state.rayMazeLayoutIndex)
+  const rayMazeShufflePulse = useGalleryStore((state) => state.rayMazeShufflePulse)
   const palette = useMemo(() => getVfxPreset(vfxPreset), [vfxPreset])
   const highDetail = performanceTier === 'high'
-  const interactionActive =
-    mode === 'darkroom'
-      ? activeExhibitId === 'ray-bounce-maze'
-      : activeExhibitId === null
+  const interactionActive = activeExhibitId === 'ray-bounce-maze'
   const wavelength = exhibit.params.wavelength ?? 532
   const gain = exhibit.params.gain ?? 1.05
   const dispersion = exhibit.params.phase ?? 0.18
@@ -255,9 +236,8 @@ export function RayBounceMazeExhibit({
   const elements = useMemo(() => {
     const nextElements = createOpticalElements()
     const layout =
-      RAY_MAZE_LAYOUTS[
-        useGalleryStore.getState().rayMazeLayoutIndex
-      ] ?? RAY_MAZE_LAYOUTS[0]
+      RAY_MAZE_LAYOUTS[useGalleryStore.getState().rayMazeLayoutIndex] ??
+      RAY_MAZE_LAYOUTS[0]
     for (let index = 0; index < nextElements.length; index += 1) {
       const pose = layout[index]
       if (!pose) continue
@@ -271,15 +251,11 @@ export function RayBounceMazeExhibit({
   const solver = useMemo(() => new RecursiveRaySolver(), [])
   const tableGroupRef = useRef<THREE.Group>(null)
   const elementGroupRefs = useRef<Array<THREE.Group | null>>([])
-  const ringMaterialRefs =
-    useRef<Array<THREE.MeshBasicMaterial | null>>([])
+  const ringMaterialRefs = useRef<Array<THREE.MeshBasicMaterial | null>>([])
   const targetGroupRefs = useRef<Array<THREE.Group | null>>([])
-  const targetRingMaterialRefs =
-    useRef<Array<THREE.MeshBasicMaterial | null>>([])
-  const targetCoreMaterialRefs =
-    useRef<Array<THREE.MeshPhysicalMaterial | null>>([])
-  const targetPowerSpriteRefs =
-    useRef<Array<THREE.Sprite | null>>([])
+  const targetRingMaterialRefs = useRef<Array<THREE.MeshBasicMaterial | null>>([])
+  const targetCoreMaterialRefs = useRef<Array<THREE.MeshPhysicalMaterial | null>>([])
+  const targetPowerSpriteRefs = useRef<Array<THREE.Sprite | null>>([])
   const targetLightRefs = useRef<Array<THREE.PointLight | null>>([])
   const beamLinesRef = useRef<THREE.LineSegments>(null)
   const outerBeamRef = useRef<THREE.InstancedMesh>(null)
@@ -300,18 +276,35 @@ export function RayBounceMazeExhibit({
     fromAngle: new Float32Array(elements.length),
   })
   const dataUpdateRef = useRef(0)
+  useEffect(
+    () =>
+      registerRayMazeInteraction(({ elementIndex, dx, dy, angle }) => {
+        const element = elements[elementIndex]
+        if (!element) return
+        layoutTweenRef.current.active = false
+        activeGrabRef.current = null
+        element.x = clamp(
+          element.x + dx,
+          TABLE_MIN_X + element.ringRadius,
+          TABLE_MAX_X - element.ringRadius,
+        )
+        element.y = clamp(
+          element.y + dy,
+          TABLE_MIN_Y + element.ringRadius,
+          TABLE_MAX_Y - element.ringRadius,
+        )
+        element.angle = wrapAngle(element.angle + angle)
+      }),
+    [elements],
+  )
   const hostRef = useRef<HTMLElement | null>(null)
   const gridGeometry = useMemo(createGridGeometry, [])
   const beamLineGeometry = useMemo(createBeamLineGeometry, [])
   const flareGeometry = useMemo(createFlareGeometry, [])
   const sparkGeometry = useMemo(createSparkGeometry, [])
-  const targetParticleGeometry = useMemo(
-    createTargetParticleGeometry,
-    [],
-  )
+  const targetParticleGeometry = useMemo(createTargetParticleGeometry, [])
   const targetPowerLabels = useMemo(
-    () =>
-      targets.map(() => createPowerLabelTexture()),
+    () => targets.map(() => createPowerLabelTexture()),
     [targets],
   )
   const beamTimeUniform = useMemo(() => ({ value: 0 }), [])
@@ -383,9 +376,7 @@ export function RayBounceMazeExhibit({
   )
 
   useEffect(() => {
-    const initializeInstanceColors = (
-      mesh: THREE.InstancedMesh | null,
-    ) => {
+    const initializeInstanceColors = (mesh: THREE.InstancedMesh | null) => {
       if (!mesh) return
       const color = new THREE.Color('#ffffff')
       for (let index = 0; index < MAX_SEGMENTS; index += 1) {
@@ -402,19 +393,15 @@ export function RayBounceMazeExhibit({
 
   useEffect(() => {
     if (!interactionActive) return
-    const host = gl.domElement.closest<HTMLElement>(
-      '[data-gallery-shared-canvas]',
-    )
+    const host = gl.domElement.closest<HTMLElement>('[data-gallery-shared-canvas]')
     if (!host) return
     hostRef.current = host
     host.dataset.rayBounceMaze = 'recursive-cpu-max-depth-10'
-    host.dataset.rayBounceMode = mode
+    host.dataset.rayBounceMode = 'darkroom'
     host.dataset.rayBounceTargets = String(targets.length)
     host.dataset.rayBounceOptics = String(elements.length)
-    host.dataset.rayBouncePhotonFlow =
-      'gaussian-volumetric-instanced-pulse'
-    host.dataset.rayBounceInteraction =
-      'direct-body-drag-and-dial-rotation'
+    host.dataset.rayBouncePhotonFlow = 'gaussian-volumetric-instanced-pulse'
+    host.dataset.rayBounceInteraction = 'direct-body-drag-and-dial-rotation'
     return () => {
       delete host.dataset.rayBounceMaze
       delete host.dataset.rayBounceMode
@@ -439,22 +426,18 @@ export function RayBounceMazeExhibit({
       delete host.dataset.rayBounceTransition
       hostRef.current = null
     }
-  }, [elements, gl, interactionActive, mode, targets])
+  }, [elements, gl, interactionActive, targets])
 
   useFrame((state, delta) => {
     if (!interactionActive) return
-    const timeScale = getEffectiveGalleryTimeScale(
-      useGalleryStore.getState().timeScale,
-    )
-    const time = state.clock.elapsedTime * timeScale
+    const timeScale = getEffectiveGalleryTimeScale(useGalleryStore.getState().timeScale)
+    const time = getAmbientMotionTime(state.clock.elapsedTime) * timeScale
     const safeDelta = Math.min(delta, 0.05)
     const pointer = pointerRef.current
     const group = tableGroupRef.current
     if (!group) return
 
-    if (
-      rayMazeShufflePulse !== lastRayMazePulseRef.current
-    ) {
+    if (rayMazeShufflePulse !== lastRayMazePulseRef.current) {
       lastRayMazePulseRef.current = rayMazeShufflePulse
       const tween = layoutTweenRef.current
       tween.active = true
@@ -470,12 +453,10 @@ export function RayBounceMazeExhibit({
     const layoutTween = layoutTweenRef.current
     if (layoutTween.active) {
       const layout =
-        RAY_MAZE_LAYOUTS[
-          clamp(rayMazeLayoutIndex, 0, RAY_MAZE_LAYOUTS.length - 1)
-        ] ?? RAY_MAZE_LAYOUTS[0]
+        RAY_MAZE_LAYOUTS[clamp(rayMazeLayoutIndex, 0, RAY_MAZE_LAYOUTS.length - 1)] ??
+        RAY_MAZE_LAYOUTS[0]
       const progress = clamp(
-        (state.clock.elapsedTime - layoutTween.startedAt) /
-          LAYOUT_TWEEN_DURATION,
+        (state.clock.elapsedTime - layoutTween.startedAt) / LAYOUT_TWEEN_DURATION,
         0,
         1,
       )
@@ -484,17 +465,12 @@ export function RayBounceMazeExhibit({
         const pose = layout[index]
         if (!pose) continue
         elements[index].x =
-          layoutTween.fromX[index] +
-          (pose.x - layoutTween.fromX[index]) * eased
+          layoutTween.fromX[index] + (pose.x - layoutTween.fromX[index]) * eased
         elements[index].y =
-          layoutTween.fromY[index] +
-          (pose.y - layoutTween.fromY[index]) * eased
+          layoutTween.fromY[index] + (pose.y - layoutTween.fromY[index]) * eased
         elements[index].angle =
           layoutTween.fromAngle[index] +
-          wrapAngle(
-            pose.angle - layoutTween.fromAngle[index],
-          ) *
-            eased
+          wrapAngle(pose.angle - layoutTween.fromAngle[index]) * eased
       }
       if (progress >= 1) {
         layoutTween.active = false
@@ -503,17 +479,10 @@ export function RayBounceMazeExhibit({
 
     group.updateWorldMatrix(true, false)
     interaction.mouse.set(pointer.u, pointer.v)
-    interaction.raycaster.setFromCamera(
-      interaction.mouse,
-      camera,
-    )
+    interaction.raycaster.setFromCamera(interaction.mouse, camera)
     interaction.inverseMatrix.copy(group.matrixWorld).invert()
-    interaction.worldOrigin
-      .set(0, 0, 0)
-      .applyMatrix4(group.matrixWorld)
-    interaction.worldNormal
-      .set(0, 0, 1)
-      .transformDirection(group.matrixWorld)
+    interaction.worldOrigin.set(0, 0, 0).applyMatrix4(group.matrixWorld)
+    interaction.worldNormal.set(0, 0, 1).transformDirection(group.matrixWorld)
     interaction.plane.setFromNormalAndCoplanarPoint(
       interaction.worldNormal,
       interaction.worldOrigin,
@@ -523,9 +492,7 @@ export function RayBounceMazeExhibit({
       interaction.worldHit,
     )
     if (planeHit) {
-      interaction.localHit
-        .copy(planeHit)
-        .applyMatrix4(interaction.inverseMatrix)
+      interaction.localHit.copy(planeHit).applyMatrix4(interaction.inverseMatrix)
     }
 
     const pickElement = (x: number, y: number) => {
@@ -551,8 +518,7 @@ export function RayBounceMazeExhibit({
             : element.type === 'splitter'
               ? Math.abs(localX) <= element.hitRadius * 1.05 &&
                 Math.abs(localY) <= element.hitRadius * 1.05
-              : Math.hypot(localX, localY) <=
-                element.hitRadius * 1.1
+              : Math.hypot(localX, localY) <= element.hitRadius * 1.1
         if (bodyHit) {
           return {
             elementIndex: index,
@@ -564,26 +530,14 @@ export function RayBounceMazeExhibit({
     }
 
     if (planeHit && pointer.active) {
-      const hover = pickElement(
-        interaction.localHit.x,
-        interaction.localHit.y,
-      )
-      hoveringIdRef.current = hover
-        ? elements[hover.elementIndex].id
-        : null
+      const hover = pickElement(interaction.localHit.x, interaction.localHit.y)
+      hoveringIdRef.current = hover ? elements[hover.elementIndex].id : null
     } else {
       hoveringIdRef.current = null
     }
 
-    if (
-      pointer.dragging &&
-      !previousDraggingRef.current &&
-      planeHit
-    ) {
-      const pick = pickElement(
-        interaction.localHit.x,
-        interaction.localHit.y,
-      )
+    if (pointer.dragging && !previousDraggingRef.current && planeHit) {
+      const pick = pickElement(interaction.localHit.x, interaction.localHit.y)
       if (pick) {
         const element = elements[pick.elementIndex]
         layoutTweenRef.current.active = false
@@ -615,16 +569,12 @@ export function RayBounceMazeExhibit({
       const element = elements[grab.elementIndex]
       if (grab.mode === 'translate') {
         element.x = clamp(
-          grab.elementX +
-            interaction.localHit.x -
-            grab.startX,
+          grab.elementX + interaction.localHit.x - grab.startX,
           TABLE_MIN_X + element.ringRadius,
           TABLE_MAX_X - element.ringRadius,
         )
         element.y = clamp(
-          grab.elementY +
-            interaction.localHit.y -
-            grab.startY,
+          grab.elementY + interaction.localHit.y - grab.startY,
           TABLE_MIN_Y + element.ringRadius,
           TABLE_MAX_Y - element.ringRadius,
         )
@@ -633,9 +583,7 @@ export function RayBounceMazeExhibit({
           interaction.localHit.y - element.y,
           interaction.localHit.x - element.x,
         )
-        element.angle =
-          grab.startAngle +
-          wrapAngle(pointerAngle - grab.pointerAngle)
+        element.angle = grab.startAngle + wrapAngle(pointerAngle - grab.pointerAngle)
       }
     }
 
@@ -643,24 +591,16 @@ export function RayBounceMazeExhibit({
       const element = elements[index]
       const elementGroup = elementGroupRefs.current[index]
       if (elementGroup) {
-        elementGroup.position.set(
-          element.x,
-          element.y,
-          0.075,
-        )
+        elementGroup.position.set(element.x, element.y, 0.075)
         elementGroup.rotation.z = element.angle
       }
       const ringMaterial = ringMaterialRefs.current[index]
       if (ringMaterial) {
         const highlighted =
-          hoveringIdRef.current === element.id ||
-          grab?.elementIndex === index
+          hoveringIdRef.current === element.id || grab?.elementIndex === index
         interaction.color
           .set(palette.secondary)
-          .lerp(
-            interaction.highlight,
-            highlighted ? 0.62 : 0.08,
-          )
+          .lerp(interaction.highlight, highlighted ? 0.62 : 0.08)
         ringMaterial.color.copy(interaction.color)
         ringMaterial.opacity = highlighted ? 0.88 : 0.34
       }
@@ -677,9 +617,7 @@ export function RayBounceMazeExhibit({
     const beamPosition = beamLineGeometry.getAttribute(
       'position',
     ) as THREE.BufferAttribute
-    const beamColor = beamLineGeometry.getAttribute(
-      'color',
-    ) as THREE.BufferAttribute
+    const beamColor = beamLineGeometry.getAttribute('color') as THREE.BufferAttribute
     for (let index = 0; index < solver.segmentCount; index += 1) {
       const offset = index * 6
       beamPosition.array[offset] = solver.segmentStartX[index]
@@ -688,29 +626,19 @@ export function RayBounceMazeExhibit({
       beamPosition.array[offset + 3] = solver.segmentEndX[index]
       beamPosition.array[offset + 4] = solver.segmentEndY[index]
       beamPosition.array[offset + 5] = 0.105
-      const energyBoost =
-        0.46 + Math.min(1, solver.segmentEnergy[index]) * 0.54
-      beamColor.array[offset] =
-        solver.segmentR[index] * energyBoost
-      beamColor.array[offset + 1] =
-        solver.segmentG[index] * energyBoost
-      beamColor.array[offset + 2] =
-        solver.segmentB[index] * energyBoost
-      beamColor.array[offset + 3] =
-        solver.segmentR[index] * energyBoost
-      beamColor.array[offset + 4] =
-        solver.segmentG[index] * energyBoost
-      beamColor.array[offset + 5] =
-        solver.segmentB[index] * energyBoost
+      const energyBoost = 0.46 + Math.min(1, solver.segmentEnergy[index]) * 0.54
+      beamColor.array[offset] = solver.segmentR[index] * energyBoost
+      beamColor.array[offset + 1] = solver.segmentG[index] * energyBoost
+      beamColor.array[offset + 2] = solver.segmentB[index] * energyBoost
+      beamColor.array[offset + 3] = solver.segmentR[index] * energyBoost
+      beamColor.array[offset + 4] = solver.segmentG[index] * energyBoost
+      beamColor.array[offset + 5] = solver.segmentB[index] * energyBoost
     }
     beamLineGeometry.setDrawRange(0, solver.segmentCount * 2)
     beamPosition.needsUpdate = true
     beamColor.needsUpdate = true
 
-    const updateBeamInstances = (
-      mesh: THREE.InstancedMesh | null,
-      radius: number,
-    ) => {
+    const updateBeamInstances = (mesh: THREE.InstancedMesh | null, radius: number) => {
       if (!mesh) return
       for (let index = 0; index < solver.segmentCount; index += 1) {
         const startX = solver.segmentStartX[index]
@@ -720,17 +648,9 @@ export function RayBounceMazeExhibit({
         const deltaX = endX - startX
         const deltaY = endY - startY
         const length = Math.max(0.0001, Math.hypot(deltaX, deltaY))
-        interaction.direction
-          .set(deltaX / length, deltaY / length, 0)
-        interaction.position.set(
-          (startX + endX) * 0.5,
-          (startY + endY) * 0.5,
-          0.085,
-        )
-        interaction.quaternion.setFromUnitVectors(
-          ZERO_DIRECTION,
-          interaction.direction,
-        )
+        interaction.direction.set(deltaX / length, deltaY / length, 0)
+        interaction.position.set((startX + endX) * 0.5, (startY + endY) * 0.5, 0.085)
+        interaction.quaternion.setFromUnitVectors(ZERO_DIRECTION, interaction.direction)
         interaction.scale.set(radius, length, radius)
         interaction.matrix.compose(
           interaction.position,
@@ -759,12 +679,8 @@ export function RayBounceMazeExhibit({
     updateBeamInstances(coreBeamRef.current, 0.009)
     beamTimeUniform.value = time
 
-    const flarePosition = flareGeometry.getAttribute(
-      'position',
-    ) as THREE.BufferAttribute
-    const flareColor = flareGeometry.getAttribute(
-      'color',
-    ) as THREE.BufferAttribute
+    const flarePosition = flareGeometry.getAttribute('position') as THREE.BufferAttribute
+    const flareColor = flareGeometry.getAttribute('color') as THREE.BufferAttribute
     let flareVertex = 0
     const flareDirections = [
       [1, 0],
@@ -774,43 +690,25 @@ export function RayBounceMazeExhibit({
     ] as const
     for (let index = 0; index < solver.flareCount; index += 1) {
       const pulse =
-        1 +
-        Math.sin(time * 18 + index * 2.3) * 0.16 +
-        solver.flareEnergy[index] * 0.22
-      const radius =
-        (0.035 + solver.flareEnergy[index] * 0.045) * pulse
-      for (
-        let lineIndex = 0;
-        lineIndex < flareDirections.length;
-        lineIndex += 1
-      ) {
+        1 + Math.sin(time * 18 + index * 2.3) * 0.16 + solver.flareEnergy[index] * 0.22
+      const radius = (0.035 + solver.flareEnergy[index] * 0.045) * pulse
+      for (let lineIndex = 0; lineIndex < flareDirections.length; lineIndex += 1) {
         const direction = flareDirections[lineIndex]
         const inner = 0.008
         const outer = radius
         const offset = flareVertex * 3
-        flarePosition.array[offset] =
-          solver.flareX[index] +
-          direction[0] * inner
-        flarePosition.array[offset + 1] =
-          solver.flareY[index] +
-          direction[1] * inner
+        flarePosition.array[offset] = solver.flareX[index] + direction[0] * inner
+        flarePosition.array[offset + 1] = solver.flareY[index] + direction[1] * inner
         flarePosition.array[offset + 2] = 0.12
-        flarePosition.array[offset + 3] =
-          solver.flareX[index] +
-          direction[0] * outer
-        flarePosition.array[offset + 4] =
-          solver.flareY[index] +
-          direction[1] * outer
+        flarePosition.array[offset + 3] = solver.flareX[index] + direction[0] * outer
+        flarePosition.array[offset + 4] = solver.flareY[index] + direction[1] * outer
         flarePosition.array[offset + 5] = 0.12
         const energy = 0.42 + solver.flareEnergy[index] * 0.58
         for (let vertex = 0; vertex < 2; vertex += 1) {
           const colorOffset = offset + vertex * 3
-          flareColor.array[colorOffset] =
-            solver.flareR[index] * energy
-          flareColor.array[colorOffset + 1] =
-            solver.flareG[index] * energy
-          flareColor.array[colorOffset + 2] =
-            solver.flareB[index] * energy
+          flareColor.array[colorOffset] = solver.flareR[index] * energy
+          flareColor.array[colorOffset + 1] = solver.flareG[index] * energy
+          flareColor.array[colorOffset + 2] = solver.flareB[index] * energy
         }
         flareVertex += 2
       }
@@ -819,43 +717,24 @@ export function RayBounceMazeExhibit({
     flarePosition.needsUpdate = true
     flareColor.needsUpdate = true
 
-    const sparkPosition = sparkGeometry.getAttribute(
-      'position',
-    ) as THREE.BufferAttribute
-    const sparkColor = sparkGeometry.getAttribute(
-      'color',
-    ) as THREE.BufferAttribute
+    const sparkPosition = sparkGeometry.getAttribute('position') as THREE.BufferAttribute
+    const sparkColor = sparkGeometry.getAttribute('color') as THREE.BufferAttribute
     let sparkIndex = 0
     for (let index = 0; index < solver.flareCount; index += 1) {
-      for (
-        let particleIndex = 0;
-        particleIndex < SPARKS_PER_FLARE;
-        particleIndex += 1
-      ) {
-        const angle =
-          index * 2.399 +
-          particleIndex * 2.617 +
-          time * 0.45
+      for (let particleIndex = 0; particleIndex < SPARKS_PER_FLARE; particleIndex += 1) {
+        const angle = index * 2.399 + particleIndex * 2.617 + time * 0.45
         const spread =
           0.018 +
-          ((time * 0.18 +
-            particleIndex * 0.17 +
-            index * 0.09) %
-            1) *
+          ((time * 0.18 + particleIndex * 0.17 + index * 0.09) % 1) *
             (0.1 + solver.flareEnergy[index] * 0.08)
         const offset = sparkIndex * 3
-        sparkPosition.array[offset] =
-          solver.flareX[index] + Math.cos(angle) * spread
-        sparkPosition.array[offset + 1] =
-          solver.flareY[index] + Math.sin(angle) * spread
+        sparkPosition.array[offset] = solver.flareX[index] + Math.cos(angle) * spread
+        sparkPosition.array[offset + 1] = solver.flareY[index] + Math.sin(angle) * spread
         sparkPosition.array[offset + 2] = 0.125
         const fade = 1 - spread / 0.2
-        sparkColor.array[offset] =
-          solver.flareR[index] * Math.max(0, fade)
-        sparkColor.array[offset + 1] =
-          solver.flareG[index] * Math.max(0, fade)
-        sparkColor.array[offset + 2] =
-          solver.flareB[index] * Math.max(0, fade)
+        sparkColor.array[offset] = solver.flareR[index] * Math.max(0, fade)
+        sparkColor.array[offset + 1] = solver.flareG[index] * Math.max(0, fade)
+        sparkColor.array[offset + 2] = solver.flareB[index] * Math.max(0, fade)
         sparkIndex += 1
       }
     }
@@ -874,22 +753,14 @@ export function RayBounceMazeExhibit({
       const light = targetLightRefs.current[index]
       if (targetGroup) {
         targetGroup.scale.setScalar(
-          1 +
-            (locked
-              ? 0.08 +
-                Math.sin(time * 11 + index) * 0.035
-              : 0),
+          1 + (locked ? 0.08 + Math.sin(time * 11 + index) * 0.035 : 0),
         )
-        targetGroup.rotation.z =
-          time * (locked ? 1.4 : 0.12) + index * 0.8
+        targetGroup.rotation.z = time * (locked ? 1.4 : 0.12) + index * 0.8
       }
       if (ringMaterial) {
         interaction.color
           .set(palette.tertiary)
-          .lerp(
-            interaction.highlight,
-            locked ? clamp(targetEnergy, 0, 1) : 0.06,
-          )
+          .lerp(interaction.highlight, locked ? clamp(targetEnergy, 0, 1) : 0.06)
         ringMaterial.color.copy(interaction.color)
         ringMaterial.opacity = locked ? 0.96 : 0.24
       }
@@ -905,10 +776,7 @@ export function RayBounceMazeExhibit({
           : 0.035
       }
       if (powerSprite) {
-        const power = Math.max(
-          0,
-          Math.round(targetEnergy * 1_000),
-        )
+        const power = Math.max(0, Math.round(targetEnergy * 1_000))
         const powerText = locked
           ? formatTranslation(rayMazeCopy.powerLocked, {
               power,
@@ -920,20 +788,16 @@ export function RayBounceMazeExhibit({
         }
       }
       if (light) {
-        light.intensity = locked
-          ? 2.2 + targetEnergy * 5.5
-          : 0.18
+        light.intensity = locked ? 2.2 + targetEnergy * 5.5 : 0.18
       }
     }
 
-    const targetParticlePosition =
-      targetParticleGeometry.getAttribute(
-        'position',
-      ) as THREE.BufferAttribute
-    const targetParticleColor =
-      targetParticleGeometry.getAttribute(
-        'color',
-      ) as THREE.BufferAttribute
+    const targetParticlePosition = targetParticleGeometry.getAttribute(
+      'position',
+    ) as THREE.BufferAttribute
+    const targetParticleColor = targetParticleGeometry.getAttribute(
+      'color',
+    ) as THREE.BufferAttribute
     let targetParticleIndex = 0
     for (let index = 0; index < targets.length; index += 1) {
       if (solver.targetLocked[index] === 0) continue
@@ -943,32 +807,18 @@ export function RayBounceMazeExhibit({
         particleIndex < TARGET_PARTICLES_PER_TARGET;
         particleIndex += 1
       ) {
-        const life =
-          (time * 0.72 +
-            particleIndex * 0.137 +
-            index * 0.19) %
-          1
-        const angle =
-          particleIndex * 2.399 + index * 1.7 + time * 0.32
-        const spread =
-          (0.012 + life * 0.11) *
-          (0.5 + (particleIndex % 3) * 0.24)
+        const life = (time * 0.72 + particleIndex * 0.137 + index * 0.19) % 1
+        const angle = particleIndex * 2.399 + index * 1.7 + time * 0.32
+        const spread = (0.012 + life * 0.11) * (0.5 + (particleIndex % 3) * 0.24)
         const offset = targetParticleIndex * 3
-        targetParticlePosition.array[offset] =
-          target.x + Math.cos(angle) * spread
+        targetParticlePosition.array[offset] = target.x + Math.cos(angle) * spread
         targetParticlePosition.array[offset + 1] =
-          target.y +
-          0.04 +
-          life * (0.22 + (particleIndex % 4) * 0.045)
-        targetParticlePosition.array[offset + 2] =
-          0.15 + life * 0.035
+          target.y + 0.04 + life * (0.22 + (particleIndex % 4) * 0.045)
+        targetParticlePosition.array[offset + 2] = 0.15 + life * 0.035
         const fade = Math.max(0, 1 - life)
-        targetParticleColor.array[offset] =
-          interaction.targetSpark.r * fade
-        targetParticleColor.array[offset + 1] =
-          interaction.targetSpark.g * fade
-        targetParticleColor.array[offset + 2] =
-          interaction.targetSpark.b * fade
+        targetParticleColor.array[offset] = interaction.targetSpark.r * fade
+        targetParticleColor.array[offset + 1] = interaction.targetSpark.g * fade
+        targetParticleColor.array[offset + 2] = interaction.targetSpark.b * fade
         targetParticleIndex += 1
       }
     }
@@ -997,21 +847,13 @@ export function RayBounceMazeExhibit({
 
     dataUpdateRef.current += safeDelta
     const host = hostRef.current
-    if (host && dataUpdateRef.current >= 0.08) {
+    if (diagnosticsEnabled && host && dataUpdateRef.current >= 0.08) {
       dataUpdateRef.current = 0
-      host.dataset.rayBounceDepth = String(
-        solver.maxDepthSeen,
-      )
-      host.dataset.rayBounceMode = mode
-      host.dataset.rayBounceSegments = String(
-        solver.segmentCount,
-      )
-      host.dataset.rayBounceBranches = String(
-        solver.branchCount,
-      )
-      host.dataset.rayBounceTargetHits = String(
-        solver.targetHitCount,
-      )
+      host.dataset.rayBounceDepth = String(solver.maxDepthSeen)
+      host.dataset.rayBounceMode = 'darkroom'
+      host.dataset.rayBounceSegments = String(solver.segmentCount)
+      host.dataset.rayBounceBranches = String(solver.branchCount)
+      host.dataset.rayBounceTargetHits = String(solver.targetHitCount)
       let activeTargets = 0
       let targetMask = 0
       const lockedPowerReadings: string[] = []
@@ -1020,8 +862,7 @@ export function RayBounceMazeExhibit({
           activeTargets += 1
           targetMask |= 1 << index
           lockedPowerReadings.push(
-            `${targets[index].id}:` +
-              `${Math.round(solver.targetEnergy[index] * 1_000)}`,
+            `${targets[index].id}:` + `${Math.round(solver.targetEnergy[index] * 1_000)}`,
           )
         }
       }
@@ -1030,31 +871,24 @@ export function RayBounceMazeExhibit({
       host.dataset.rayBounceCelebrationParticles = String(
         activeTargets * TARGET_PARTICLES_PER_TARGET,
       )
-      host.dataset.rayBounceLockedPower =
-        lockedPowerReadings.join(',')
+      host.dataset.rayBounceLockedPower = lockedPowerReadings.join(',')
       host.dataset.rayBounceFlares = String(solver.flareCount)
       host.dataset.rayBounceSelected =
         grab?.elementIndex !== undefined
           ? elements[grab.elementIndex].id
-          : hoveringIdRef.current ?? 'none'
+          : (hoveringIdRef.current ?? 'none')
       host.dataset.rayBounceDragMode = grab?.mode ?? 'none'
       host.dataset.rayBounceLayout = String(rayMazeLayoutIndex)
-      host.dataset.rayBounceTransition =
-        layoutTweenRef.current.active ? 'active' : 'settled'
+      host.dataset.rayBounceTransition = layoutTweenRef.current.active
+        ? 'active'
+        : 'settled'
       host.dataset.rayBouncePointer =
         `${pointer.u.toFixed(4)},` +
         `${pointer.v.toFixed(4)},` +
         `${interaction.localHit.x.toFixed(4)},` +
         interaction.localHit.y.toFixed(4)
 
-      const stage =
-        mode === 'darkroom'
-          ? document.querySelector<HTMLElement>(
-              '[data-darkroom-viewport]',
-            )
-          : document.querySelector<HTMLElement>(
-              '[data-exhibit-id="ray-bounce-maze"] [data-gallery-stage]',
-            )
+      const stage = document.querySelector<HTMLElement>('[data-darkroom-viewport]')
       if (stage) {
         const bounds = stage.getBoundingClientRect()
         const entries = elements.map((element) => {
@@ -1062,19 +896,14 @@ export function RayBounceMazeExhibit({
             .set(element.x, element.y, 0.08)
             .applyMatrix4(group.matrixWorld)
             .project(camera)
-          const bodyX =
-            bounds.left + (bodyProjection.x * 0.5 + 0.5) * bounds.width
-          const bodyY =
-            bounds.top + (-bodyProjection.y * 0.5 + 0.5) * bounds.height
+          const bodyX = bounds.left + (bodyProjection.x * 0.5 + 0.5) * bounds.width
+          const bodyY = bounds.top + (-bodyProjection.y * 0.5 + 0.5) * bounds.height
           const ringProjection = interaction.projected
             .set(element.x + element.ringRadius, element.y, 0.08)
             .applyMatrix4(group.matrixWorld)
             .project(camera)
-          const ringX =
-            bounds.left + (ringProjection.x * 0.5 + 0.5) * bounds.width
-          const ringY =
-            bounds.top +
-            (-ringProjection.y * 0.5 + 0.5) * bounds.height
+          const ringX = bounds.left + (ringProjection.x * 0.5 + 0.5) * bounds.width
+          const ringY = bounds.top + (-ringProjection.y * 0.5 + 0.5) * bounds.height
           return {
             id: element.id,
             bodyX: Number(bodyX.toFixed(1)),
@@ -1094,10 +923,10 @@ export function RayBounceMazeExhibit({
   return (
     <group
       ref={tableGroupRef}
-      data-ray-bounce-maze={mode}
+      data-ray-bounce-maze="darkroom"
       position={[0, -0.015, 0]}
       rotation={[-0.22, 0, 0]}
-      scale={mode === 'darkroom' ? 1 : 0.94}
+      scale={1}
     >
       <mesh position={[0, 0, -0.075]}>
         <boxGeometry
@@ -1107,30 +936,13 @@ export function RayBounceMazeExhibit({
             0.11,
           ]}
         />
-        <meshStandardMaterial
-          color="#071012"
-          metalness={0.82}
-          roughness={0.34}
-        />
+        <meshStandardMaterial color="#071012" metalness={0.82} roughness={0.34} />
       </mesh>
       <mesh position={[0, 0, -0.015]}>
-        <planeGeometry
-          args={[
-            TABLE_MAX_X - TABLE_MIN_X,
-            TABLE_MAX_Y - TABLE_MIN_Y,
-          ]}
-        />
-        <meshStandardMaterial
-          color="#081213"
-          metalness={0.64}
-          roughness={0.5}
-        />
+        <planeGeometry args={[TABLE_MAX_X - TABLE_MIN_X, TABLE_MAX_Y - TABLE_MIN_Y]} />
+        <meshStandardMaterial color="#081213" metalness={0.64} roughness={0.5} />
       </mesh>
-      <lineSegments
-        geometry={gridGeometry}
-        position={[0, 0, 0]}
-        frustumCulled={false}
-      >
+      <lineSegments geometry={gridGeometry} position={[0, 0, 0]} frustumCulled={false}>
         <lineBasicMaterial
           vertexColors
           transparent
@@ -1141,18 +953,9 @@ export function RayBounceMazeExhibit({
       </lineSegments>
 
       {[-1, 1].map((side) => (
-        <group
-          key={`ruler-${side}`}
-          position={[0, side * (TABLE_MAX_Y + 0.065), 0.012]}
-        >
+        <group key={`ruler-${side}`} position={[0, side * (TABLE_MAX_Y + 0.065), 0.012]}>
           <mesh>
-            <boxGeometry
-              args={[
-                TABLE_MAX_X - TABLE_MIN_X,
-                0.012,
-                0.012,
-              ]}
-            />
+            <boxGeometry args={[TABLE_MAX_X - TABLE_MIN_X, 0.012, 0.012]} />
             <meshBasicMaterial
               color={palette.secondary}
               transparent
@@ -1166,15 +969,9 @@ export function RayBounceMazeExhibit({
             return (
               <mesh
                 key={`${side}-${index}`}
-                position={[
-                  x,
-                  side * (major ? 0.022 : 0.013),
-                  0.013,
-                ]}
+                position={[x, side * (major ? 0.022 : 0.013), 0.013]}
               >
-                <boxGeometry
-                  args={[0.003, major ? 0.032 : 0.018, 0.006]}
-                />
+                <boxGeometry args={[0.003, major ? 0.032 : 0.018, 0.006]} />
                 <meshBasicMaterial
                   color={major ? '#bffef3' : palette.secondary}
                   transparent
@@ -1199,11 +996,7 @@ export function RayBounceMazeExhibit({
           rotation={[Math.PI / 2, 0, 0]}
         >
           <cylinderGeometry args={[0.028, 0.028, 0.014, 12]} />
-          <meshStandardMaterial
-            color="#324746"
-            metalness={0.92}
-            roughness={0.18}
-          />
+          <meshStandardMaterial color="#324746" metalness={0.92} roughness={0.18} />
         </mesh>
       ))}
 
@@ -1214,10 +1007,7 @@ export function RayBounceMazeExhibit({
         frustumCulled={false}
       >
         <cylinderGeometry args={[1, 1, 1, highDetail ? 10 : 7, 1, true]} />
-        <primitive
-          object={outerBeamMaterial}
-          attach="material"
-        />
+        <primitive object={outerBeamMaterial} attach="material" />
       </instancedMesh>
       <instancedMesh
         ref={mediumBeamRef}
@@ -1225,10 +1015,7 @@ export function RayBounceMazeExhibit({
         frustumCulled={false}
       >
         <cylinderGeometry args={[1, 1, 1, highDetail ? 10 : 7, 1, true]} />
-        <primitive
-          object={mediumBeamMaterial}
-          attach="material"
-        />
+        <primitive object={mediumBeamMaterial} attach="material" />
       </instancedMesh>
       <instancedMesh
         ref={coreBeamRef}
@@ -1236,16 +1023,9 @@ export function RayBounceMazeExhibit({
         frustumCulled={false}
       >
         <cylinderGeometry args={[1, 1, 1, highDetail ? 8 : 6, 1, true]} />
-        <primitive
-          object={coreBeamMaterial}
-          attach="material"
-        />
+        <primitive object={coreBeamMaterial} attach="material" />
       </instancedMesh>
-      <lineSegments
-        ref={beamLinesRef}
-        geometry={beamLineGeometry}
-        frustumCulled={false}
-      >
+      <lineSegments ref={beamLinesRef} geometry={beamLineGeometry} frustumCulled={false}>
         <lineBasicMaterial
           vertexColors
           transparent
@@ -1255,11 +1035,7 @@ export function RayBounceMazeExhibit({
           toneMapped={false}
         />
       </lineSegments>
-      <lineSegments
-        ref={flareLinesRef}
-        geometry={flareGeometry}
-        frustumCulled={false}
-      >
+      <lineSegments ref={flareLinesRef} geometry={flareGeometry} frustumCulled={false}>
         <lineBasicMaterial
           vertexColors
           transparent
@@ -1269,11 +1045,7 @@ export function RayBounceMazeExhibit({
           toneMapped={false}
         />
       </lineSegments>
-      <points
-        ref={sparkPointsRef}
-        geometry={sparkGeometry}
-        frustumCulled={false}
-      >
+      <points ref={sparkPointsRef} geometry={sparkGeometry} frustumCulled={false}>
         <pointsMaterial
           vertexColors
           size={0.024}
@@ -1322,9 +1094,7 @@ export function RayBounceMazeExhibit({
             />
           </mesh>
           <mesh position={[0, 0, 0.012]}>
-            <ringGeometry
-              args={[target.radius * 0.6, target.radius, 40]}
-            />
+            <ringGeometry args={[target.radius * 0.6, target.radius, 40]} />
             <meshBasicMaterial
               ref={(material) => {
                 targetRingMaterialRefs.current[index] = material
@@ -1353,9 +1123,7 @@ export function RayBounceMazeExhibit({
             />
           </mesh>
           <mesh position={[0, 0, 0.021]}>
-            <ringGeometry
-              args={[target.radius * 1.08, target.radius * 1.13, 40]}
-            />
+            <ringGeometry args={[target.radius * 1.08, target.radius * 1.13, 40]} />
             <meshBasicMaterial
               color={palette.secondary}
               transparent
@@ -1368,11 +1136,7 @@ export function RayBounceMazeExhibit({
             ref={(sprite) => {
               targetPowerSpriteRefs.current[index] = sprite
             }}
-            position={[
-              0,
-              target.radius + 0.12 + (index === 1 ? 0.1 : 0),
-              0.14,
-            ]}
+            position={[0, target.radius + 0.12 + (index === 1 ? 0.1 : 0), 0.14]}
             scale={[0.42, 0.092, 1]}
             visible={false}
             renderOrder={12}

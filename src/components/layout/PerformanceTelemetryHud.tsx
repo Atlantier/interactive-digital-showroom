@@ -1,3 +1,6 @@
+import { RenderStatistics } from './RenderStatistics'
+import { isComposingKey } from '../../utils/recovery'
+import { QualitySelector } from '../ui/QualitySelector'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   Activity,
@@ -19,6 +22,7 @@ import { useGalleryUiStore } from '../../store/gallery/hooks'
 import { useAppStore } from '../../store/useAppStore'
 import { getVfxPreset } from '../../data/vfxPresets'
 import { useI18n } from '../../i18n/useI18n'
+import { useTopModalLevel } from '../../hooks/useModalLayer'
 
 const GRAPH_WIDTH = 280
 const GRAPH_HEIGHT = 52
@@ -36,7 +40,9 @@ function isEditableTarget(target: EventTarget | null) {
 
 export function PerformanceTelemetryHud() {
   const { t } = useI18n()
-  const open = useAppStore((state) => state.telemetryOpen)
+  const requested = useAppStore((state) => state.telemetryOpen)
+  const topLayer = useTopModalLevel()
+  const open = requested && topLayer === 0
   const performanceTier = useAppStore((state) => state.performanceTier)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
   const setTelemetryOpen = useAppStore((state) => state.setTelemetryOpen)
@@ -63,6 +69,7 @@ export function PerformanceTelemetryHud() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
+        isComposingKey(event) ||
         event.repeat ||
         event.altKey ||
         event.ctrlKey ||
@@ -235,7 +242,8 @@ export function PerformanceTelemetryHud() {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -8, scale: 0.985 }}
           transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed right-3 top-[82px] z-[60] w-[calc(100%-1.5rem)] max-w-[380px] overflow-hidden rounded-md border border-signal/20 bg-[#05090f]/92 font-mono shadow-[0_28px_90px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(114,230,255,0.06)] backdrop-blur-2xl sm:right-5 sm:top-[88px]"
+          data-lenis-prevent
+          className="fixed right-3 top-[82px] z-[60] max-h-[calc(var(--showroom-viewport-height)-94px)] w-[calc(100%-1.5rem)] max-w-[380px] overflow-y-auto overscroll-contain rounded-md border border-signal/20 bg-[#05090f]/92 font-mono shadow-[0_28px_90px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(114,230,255,0.06)] backdrop-blur-2xl sm:right-5 sm:top-[88px]"
         >
           <div
             aria-hidden="true"
@@ -266,6 +274,8 @@ export function PerformanceTelemetryHud() {
             </button>
           </header>
 
+          <QualitySelector />
+          <RenderStatistics />
           <div className="grid grid-cols-2 gap-px bg-white/[0.06]">
             <div className="bg-[#05090f] px-4 py-3">
               <p className="flex items-center gap-1.5 text-[8px] text-mist/42">

@@ -14,7 +14,13 @@ import type {
 } from './catalog'
 
 export interface GalleryUiSlice {
+  darkroomSceneVisible: boolean
+  setDarkroomSceneVisible: (visible: boolean) => void
+  darkroomReadyExhibitId: GalleryExhibitId | null
+  setDarkroomExhibitReady: (id: GalleryExhibitId, ready: boolean) => void
   activeExhibitId: GalleryExhibitId | null
+  activeCaseStudyId: GalleryExhibitId | null
+  setActiveCaseStudyId: (id: GalleryExhibitId | null) => void
   isTourActive: boolean
   opticalTourIndex: number
   opticalTourPaused: boolean
@@ -25,8 +31,6 @@ export interface GalleryUiSlice {
   setActiveExhibitId: (
     exhibitId: GalleryExhibitId | null,
   ) => void
-  setIsTourActive: (active: boolean) => void
-  toggleTour: () => void
   startOpticalTour: (
     mode?: OpticalTourMode,
     initiallyPaused?: boolean,
@@ -47,7 +51,6 @@ export interface GalleryUiSlice {
 export interface ExhibitParamsSlice {
   exhibits: ExhibitMeta[]
   timeScale: number
-  laserWavelength: number
   prismShape: PrismShape
   hologramModel: HologramModel
   hologramGlitchPulse: number
@@ -61,7 +64,6 @@ export interface ExhibitParamsSlice {
     GalleryPresetId | null
   >
   setTimeScale: (value: number) => void
-  setLaserWavelength: (value: number) => void
   setPrismShape: (shape: PrismShape) => void
   setHologramModel: (model: HologramModel) => void
   triggerHologramGlitch: () => void
@@ -80,14 +82,17 @@ export interface ExhibitParamsSlice {
   resetExhibitParams: (exhibitId: GalleryExhibitId) => void
 }
 
+type AudioPlaybackState = 'idle' | 'starting' | 'playing' | 'error'
+
 export interface AudioStageSlice {
+  audioPlaybackState: AudioPlaybackState
+  setAudioPlaybackState: (status: AudioPlaybackState) => void
+  audioStageStartPulse: number
   audioStagePlaying: boolean
   audioStageMode: AudioStageMode
   audioStagePulseTimes: number[]
   audioStageLastPad: number | null
   audioStagePadHits: number
-  setAudioStagePlaying: (playing: boolean) => void
-  toggleAudioStagePlaying: () => void
   setAudioStageMode: (mode: AudioStageMode) => void
   triggerAudioStagePulse: (padIndex: number) => void
 }

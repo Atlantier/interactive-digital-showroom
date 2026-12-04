@@ -1,9 +1,6 @@
+import { SITE_METADATA } from '../../data/siteMetadata'
 export const en = {
-  meta: {
-    title: 'NODE/01 | Personal Digital Showroom',
-    description:
-      'NODE/01 is a personal digital showroom for realtime graphics, interaction design, and emerging media experiments.',
-  },
+  meta: SITE_METADATA.en,
   language: {
     switcherLabel: 'Interface language',
     english: 'EN',
@@ -13,6 +10,10 @@ export const en = {
   },
   common: {
     brand: 'NODE/01',
+    loading: 'Loading…',
+    closePanel: 'Close panel',
+    dismissNotification: 'Dismiss notification',
+    resetControl: 'Reset {label}',
     keyboard: {
       command: 'K',
       escape: 'ESC',
@@ -25,6 +26,19 @@ export const en = {
       deltaTime: 'Δt',
       multiplier: 'x',
     },
+  },
+  recovery: {
+    reload: 'Reload page',
+    disable3d: 'Disable 3D and continue',
+    rootTitle: 'The showroom needs a fresh frame',
+    rootResource: 'A resource could not load. Check your connection and reload the page.',
+    rootRender: 'Rendering was interrupted. Retry, or disable 3D to continue reading the content and case studies.',
+    rootRetry: 'Retry rendering',
+    sectionTitle: 'This section is temporarily unavailable',
+    sectionResource: 'A resource could not load. Check your connection and reload the page. Other sections remain available.',
+    sectionGraphics: 'The browser could not initialize 3D. Continue in static mode to read the content and technical case studies.',
+    sectionRender: 'Rendering was interrupted in this section. Retry or continue exploring other content.',
+    sectionRetry: 'Retry section',
   },
   nav: {
     brandSubtitle: 'Personal Digital Showroom',
@@ -235,6 +249,7 @@ export const en = {
       pause: 'Pause terminal simulation',
       resume: 'Resume terminal simulation',
       outputAria: 'Terminal command output',
+      followOutput: 'Follow latest terminal output',
       inputAria: 'Enter a terminal command',
       unknownCommand:
         'command not found. Type help to list available commands.',
@@ -497,6 +512,7 @@ export const en = {
     pauseTour: 'Pause gallery tour',
     startTour: 'Start gallery tour',
     tourDirector: {
+      waitingForChapter: 'Waiting for this exhibit',
       launch: 'Launch Light Show Tour',
       launchShort: 'LIGHT SHOW TOUR',
       pause: 'Pause light show',
@@ -534,6 +550,7 @@ export const en = {
       enterCompact: 'ENTER DARKROOM LAB',
     },
     caseStudy: {
+      loadingTitle: 'Opening technical case study',
       eyebrow: 'TECHNICAL CASE FILE',
       title: 'Objective, system and verified result',
       expand: 'Open technical archive',
@@ -697,6 +714,13 @@ export const en = {
       powerStandby: 'STANDBY',
     },
     audioStageInteraction: {
+      playbackStarting: 'Starting audio…',
+      playbackStarted: 'Synth stage started',
+      playbackCancelled: 'Audio startup cancelled',
+      playbackFailed: 'Audio could not start. Check browser audio permissions and retry. Visual previews remain available.',
+      cancelStartup: 'Cancel startup',
+      startingStatus: 'Starting',
+      errorStatus: 'Startup failed',
       play: 'Play Synth Stage',
       pause: 'Pause Synth Stage',
       idle: 'READY',
@@ -760,7 +784,7 @@ export const en = {
       bvhShort: 'BVH',
       workload: 'Compute workload',
       workloadShort: 'LOAD',
-      tflops: 'TFLOPS',
+      tflops: 'TFLOPS (sim.)',
       memoryBandwidth: 'HBM BW',
       thermalNominal: 'NOMINAL',
       thermalSaturated: 'FP8 SATURATED',
@@ -842,6 +866,19 @@ export const en = {
       },
     },
     darkroom: {
+      loadingTitle: 'Opening optical darkroom',
+      loadingScene: 'Loading the 3D exhibit…',
+      panelTabs: 'Darkroom panels',
+      tabs: { scene: 'Scene', parameters: 'Parameters', case: 'Case study' },
+      interactionModes: { interact: 'Interact', orbit: 'Orbit', pan: 'Pan' },
+      zoomIn: 'Zoom in',
+      zoomOut: 'Zoom out',
+      cameraResetShort: 'Reset',
+      toggleParameters: 'Parameters',
+      gravityCenter: 'Gravity center',
+      crystalOrientation: 'Crystal orientation',
+      activateGravity: 'Activate gravity',
+      releaseGravity: 'Release gravity',
       eyebrow: 'OPTICAL DARKROOM',
       previous: 'Previous optical exhibit',
       next: 'Next optical exhibit',
@@ -860,7 +897,7 @@ export const en = {
       resetParameters: 'Reset current exhibit parameters',
       reset: 'RESET',
       render: 'RENDER',
-      photonFlux: 'PHOTON FLUX',
+      photonFlux: 'SIMULATED PHOTON FLUX',
       photonsPerSecond: 'photons / s',
       presets: 'OPTICAL PRESETS',
       custom: 'CUSTOM',
@@ -961,6 +998,7 @@ export const en = {
   },
   graphicsRuntime: {
     contextEyebrow: 'GRAPHICS RUNTIME',
+    contextOwners: { hero: 'Home scene', architecture: 'Architecture scene', darkroom: 'Optical darkroom' },
     contextLost:
       'The 3D graphics context was interrupted.',
     contextLostDetail:

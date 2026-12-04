@@ -1,10 +1,6 @@
+import { diagnosticsEnabled } from '../../../utils/diagnostics'
 import { useFrame } from '@react-three/fiber'
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  type RefObject,
-} from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import {
   ACCUMULATOR_PARTICLE_COUNT,
@@ -16,12 +12,12 @@ import {
 } from '../../../data/gpuCompute'
 import { getVfxPreset } from '../../../data/vfxPresets'
 import { useAppStore } from '../../../store/useAppStore'
+import { useGalleryStore, type ExhibitMeta } from '../../../store/useGalleryStore'
 import {
-  useGalleryStore,
-  type ExhibitMeta,
-} from '../../../store/useGalleryStore'
-import { getEffectiveGalleryTimeScale } from '../../../utils/motionPreferences'
-import type { GalleryPointerState } from '../OpticalExhibitScene'
+  getEffectiveGalleryTimeScale,
+  getAmbientMotionTime,
+} from '../../../utils/motionPreferences'
+import type { GalleryPointerState } from '../gallerySceneTypes'
 import {
   TENSOR_POINT_VERTEX_SHADER,
   TENSOR_POINT_FRAGMENT_SHADER,
@@ -56,43 +52,27 @@ const HEAT_AMBER = new THREE.Color('#ff9d2e')
 const ZERO_Y = new THREE.Vector3(0, 1, 0)
 const WARP_ANCHOR_INDEX = 292
 
-
 export function GpuComputeMatrixExhibit({
   exhibit,
   pointerRef,
-  mode = 'pedestal',
 }: {
   exhibit: ExhibitMeta
   pointerRef: RefObject<GalleryPointerState>
-  mode?: 'pedestal' | 'darkroom'
 }) {
-  const performanceTier = useAppStore(
-    (state) => state.performanceTier,
-  )
+  const performanceTier = useAppStore((state) => state.performanceTier)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
-  const activeExhibitId = useGalleryStore(
-    (state) => state.activeExhibitId,
-  )
+  const activeExhibitId = useGalleryStore((state) => state.activeExhibitId)
   const palette = useMemo(() => getVfxPreset(vfxPreset), [vfxPreset])
   const highDetail = performanceTier === 'high'
-  const active =
-    mode === 'darkroom'
-      ? activeExhibitId === 'gpu-compute-matrix'
-      : activeExhibitId === null
+  const active = activeExhibitId === 'gpu-compute-matrix'
   const tensorLoad = exhibit.params.tensorLoad ?? 0.82
   const clock = exhibit.params.clock ?? 1.36
   const rayBias = exhibit.params.rayBias ?? 0.18
   const bvhDepth = exhibit.params.bvhDepth ?? 0.72
   const tensor = useMemo(createTensorGrid, [])
   const busParticles = useMemo(createBusParticles, [])
-  const circuitGeometry = useMemo(
-    createCircuitTraceGeometry,
-    [],
-  )
-  const scanGridGeometry = useMemo(
-    createScanGridGeometry,
-    [],
-  )
+  const circuitGeometry = useMemo(createCircuitTraceGeometry, [])
+  const scanGridGeometry = useMemo(createScanGridGeometry, [])
   const bvhNodes = useMemo(createBvhNodes, [])
   const modeWeights = useMemo(() => {
     const weights = new Float32Array(2)
@@ -101,28 +81,16 @@ export function GpuComputeMatrixExhibit({
   }, [])
   const tensorPointGeometry = useMemo(() => {
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute(
-      'position',
-      new THREE.BufferAttribute(tensor.positions, 3),
-    )
+    geometry.setAttribute('position', new THREE.BufferAttribute(tensor.positions, 3))
     geometry.setAttribute(
       'aActivation',
-      new THREE.BufferAttribute(
-        tensor.activation,
-        1,
-      ).setUsage(THREE.DynamicDrawUsage),
+      new THREE.BufferAttribute(tensor.activation, 1).setUsage(THREE.DynamicDrawUsage),
     )
-    geometry.setAttribute(
-      'aSeed',
-      new THREE.BufferAttribute(tensor.seeds, 1),
-    )
+    geometry.setAttribute('aSeed', new THREE.BufferAttribute(tensor.seeds, 1))
     return geometry
   }, [tensor])
   const tensorActivationAttribute = useMemo(
-    () =>
-      tensorPointGeometry.getAttribute(
-        'aActivation',
-      ) as THREE.BufferAttribute,
+    () => tensorPointGeometry.getAttribute('aActivation') as THREE.BufferAttribute,
     [tensorPointGeometry],
   )
   const tensorPointUniforms = useMemo(
@@ -163,59 +131,37 @@ export function GpuComputeMatrixExhibit({
   const bvhGroupRef = useRef<THREE.Group>(null)
   const tensorMeshRef = useRef<THREE.InstancedMesh>(null)
   const tensorPointsRef = useRef<THREE.Points>(null)
-  const tensorMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
-  const tensorPointMaterialRef =
-    useRef<THREE.ShaderMaterial>(null)
-  const siliconHeatMaterialRef =
-    useRef<THREE.ShaderMaterial>(null)
-  const tensorHeatMaterialRef =
-    useRef<THREE.ShaderMaterial>(null)
+  const tensorMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
+  const tensorPointMaterialRef = useRef<THREE.ShaderMaterial>(null)
+  const siliconHeatMaterialRef = useRef<THREE.ShaderMaterial>(null)
+  const tensorHeatMaterialRef = useRef<THREE.ShaderMaterial>(null)
   const warpBeamRef = useRef<THREE.InstancedMesh>(null)
-  const warpBeamMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
+  const warpBeamMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
   const warpCoreRef = useRef<THREE.Mesh>(null)
-  const warpCoreMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
+  const warpCoreMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
   const warpRingRef = useRef<THREE.Mesh>(null)
-  const warpRingMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
+  const warpRingMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
   const planeARef = useRef<THREE.Mesh>(null)
   const planeBRef = useRef<THREE.Mesh>(null)
-  const planeAMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
-  const planeBMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
+  const planeAMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
+  const planeBMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
   const intersectionRef = useRef<THREE.Mesh>(null)
-  const intersectionMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
-  const accumulatorParticlesRef =
-    useRef<THREE.InstancedMesh>(null)
-  const accumulatorMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
-  const busMeshRefs = useRef<
-    Array<THREE.InstancedMesh | null>
-  >([null, null, null])
-  const bvhMaterialRefs = useRef<
-    Array<THREE.LineBasicMaterial | null>
-  >([])
+  const intersectionMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
+  const accumulatorParticlesRef = useRef<THREE.InstancedMesh>(null)
+  const accumulatorMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
+  const busMeshRefs = useRef<Array<THREE.InstancedMesh | null>>([null, null, null])
+  const bvhMaterialRefs = useRef<Array<THREE.LineBasicMaterial | null>>([])
   const bvhRayLineRef = useRef<THREE.LineSegments>(null)
   const bvhRayBeamRef = useRef<THREE.Mesh>(null)
   const bvhRayHeadRef = useRef<THREE.Mesh>(null)
-  const bvhRayMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
-  const bvhHitLevels = useMemo(
-    () => new Float32Array(BVH_NODE_COUNT),
-    [],
-  )
+  const bvhRayMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
+  const bvhHitLevels = useMemo(() => new Float32Array(BVH_NODE_COUNT), [])
   const bvhRayGeometry = useMemo(() => {
     const positions = new Float32Array(6)
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute(
       'position',
-      new THREE.BufferAttribute(positions, 3).setUsage(
-        THREE.DynamicDrawUsage,
-      ),
+      new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage),
     )
     return geometry
   }, [])
@@ -224,9 +170,8 @@ export function GpuComputeMatrixExhibit({
   const dataTimerRef = useRef(0)
   const lastPointerImpulseRef = useRef(pointerRef.current.impulse)
   const accumulatorPhaseRef = useRef(
-    Array.from(
-      { length: ACCUMULATOR_PARTICLE_COUNT },
-      (_, index) => deterministic(index * 5 + 9),
+    Array.from({ length: ACCUMULATOR_PARTICLE_COUNT }, (_, index) =>
+      deterministic(index * 5 + 9),
     ),
   )
   const temporary = useMemo(
@@ -250,27 +195,20 @@ export function GpuComputeMatrixExhibit({
 
   useEffect(() => {
     if (!active) return
-    const canvas = document.querySelector<HTMLElement>(
-      '[data-gallery-shared-canvas]',
-    )
+    const canvas = document.querySelector<HTMLElement>('[data-gallery-shared-canvas]')
     if (!canvas) return
     hostRef.current = canvas
     canvas.dataset.gpuComputeMatrix = 'tensor-core-bvh'
     canvas.dataset.gpuTensorDimensions = '8x8x8'
     canvas.dataset.gpuTensorVoxels = String(TENSOR_VOXEL_COUNT)
-    canvas.dataset.gpuNvlinkParticles = String(
-      NV_LINK_PARTICLE_COUNT,
-    )
+    canvas.dataset.gpuNvlinkParticles = String(NV_LINK_PARTICLE_COUNT)
     canvas.dataset.gpuBvhNodes = String(BVH_NODE_COUNT)
-    canvas.dataset.gpuComputeMode =
-      useGalleryStore.getState().gpuComputeMode
+    canvas.dataset.gpuComputeMode = useGalleryStore.getState().gpuComputeMode
     canvas.dataset.gpuWarpSize = String(GPU_WARP_SIZE)
     canvas.dataset.gpuWarpActive = 'false'
     canvas.dataset.gpuWarpCount = '0'
     canvas.dataset.gpuHeatmap = 'silicon-cube-thermal-field'
-    canvas.dataset.gpuWorkload = useGalleryStore
-      .getState()
-      .gpuComputeWorkload.toFixed(3)
+    canvas.dataset.gpuWorkload = useGalleryStore.getState().gpuComputeWorkload.toFixed(3)
     return () => {
       delete canvas.dataset.gpuComputeMatrix
       delete canvas.dataset.gpuTensorDimensions
@@ -314,13 +252,7 @@ export function GpuComputeMatrixExhibit({
         mesh?.dispose()
       })
     },
-    [
-      bvhNodes,
-      bvhRayGeometry,
-      circuitGeometry,
-      scanGridGeometry,
-      tensorPointGeometry,
-    ],
+    [bvhNodes, bvhRayGeometry, circuitGeometry, scanGridGeometry, tensorPointGeometry],
   )
 
   useEffect(() => {
@@ -337,15 +269,12 @@ export function GpuComputeMatrixExhibit({
   useFrame((state, delta) => {
     if (!active) return
     const safeDelta = Math.min(delta, 0.045)
-    const timeScale = getEffectiveGalleryTimeScale(
-      useGalleryStore.getState().timeScale,
-    )
-    const time = state.clock.elapsedTime * timeScale
+    const timeScale = getEffectiveGalleryTimeScale(useGalleryStore.getState().timeScale)
+    const time = getAmbientMotionTime(state.clock.elapsedTime) * timeScale
     const galleryState = useGalleryStore.getState()
     const workload = galleryState.gpuComputeWorkload
     const loadCurve = workload * workload
-    const scanMultiplier =
-      0.42 + Math.pow(workload, 1.72) * 4.85
+    const scanMultiplier = 0.42 + Math.pow(workload, 1.72) * 4.85
     const pointer = pointerRef.current
     const sceneGroup = sceneGroupRef.current
     if (!sceneGroup) return
@@ -359,26 +288,19 @@ export function GpuComputeMatrixExhibit({
     const modeBlend = 1 - Math.exp(-safeDelta * 7.5)
     for (let index = 0; index < 2; index += 1) {
       const target = index === activeModeIndex ? 1 : 0
-      modeWeights[index] +=
-        (target - modeWeights[index]) * modeBlend
+      modeWeights[index] += (target - modeWeights[index]) * modeBlend
     }
     const tensorWeight = modeWeights[0]
     const bvhWeight = modeWeights[1]
     if (tensorGroupRef.current) {
       tensorGroupRef.current.visible = tensorWeight > 0.006
-      tensorGroupRef.current.scale.setScalar(
-        0.82 + tensorWeight * 0.18,
-      )
-      tensorGroupRef.current.position.y =
-        (1 - tensorWeight) * -0.08
+      tensorGroupRef.current.scale.setScalar(0.82 + tensorWeight * 0.18)
+      tensorGroupRef.current.position.y = (1 - tensorWeight) * -0.08
     }
     if (bvhGroupRef.current) {
       bvhGroupRef.current.visible = bvhWeight > 0.006
-      bvhGroupRef.current.scale.setScalar(
-        0.82 + bvhWeight * 0.18,
-      )
-      bvhGroupRef.current.position.y =
-        (1 - bvhWeight) * -0.08
+      bvhGroupRef.current.scale.setScalar(0.82 + bvhWeight * 0.18)
+      bvhGroupRef.current.position.y = (1 - bvhWeight) * -0.08
     }
 
     let busEnergy = 0
@@ -394,17 +316,8 @@ export function GpuComputeMatrixExhibit({
               (0.72 + tensorLoad * 0.5 + workload * 1.25)) %
           1
         sampleBusRoute(group, progress, temporary.position)
-        const pulse =
-          0.55 +
-          Math.sin(
-            time * 8.5 +
-              busParticles.seeds[index] * TAU,
-          ) *
-            0.18
-        temporary.scale.setScalar(
-          (0.0055 + busParticles.seeds[index] * 0.005) *
-            pulse,
-        )
+        const pulse = 0.55 + Math.sin(time * 8.5 + busParticles.seeds[index] * TAU) * 0.18
+        temporary.scale.setScalar((0.0055 + busParticles.seeds[index] * 0.005) * pulse)
         temporary.matrix.compose(
           temporary.position,
           temporary.quaternion.identity(),
@@ -421,10 +334,7 @@ export function GpuComputeMatrixExhibit({
     let tensorPeak = 0
     if (tensorWeight > 0.006) {
       tensorClockRef.current +=
-        safeDelta *
-        timeScale *
-        (0.18 + clock * 0.13) *
-        scanMultiplier
+        safeDelta * timeScale * (0.18 + clock * 0.13) * scanMultiplier
       const cycle = tensorClockRef.current % 1
       const planeX = -0.9 + cycle * 1.8
       const planeZ = 0.9 - cycle * 1.8
@@ -437,39 +347,27 @@ export function GpuComputeMatrixExhibit({
       if (intersectionRef.current) {
         intersectionRef.current.position.x = planeX
         intersectionRef.current.position.z = planeZ
-        intersectionRef.current.scale.y =
-          0.82 +
-          Math.sin(cycle * Math.PI) * 0.2
+        intersectionRef.current.scale.y = 0.82 + Math.sin(cycle * Math.PI) * 0.2
       }
       const scanPulse = Math.sin(cycle * Math.PI)
       if (planeAMaterialRef.current) {
-        planeAMaterialRef.current.opacity =
-          0.045 + scanPulse * 0.075
+        planeAMaterialRef.current.opacity = 0.045 + scanPulse * 0.075
       }
       if (planeBMaterialRef.current) {
-        planeBMaterialRef.current.opacity =
-          0.045 + scanPulse * 0.075
+        planeBMaterialRef.current.opacity = 0.045 + scanPulse * 0.075
       }
       if (intersectionMaterialRef.current) {
-        intersectionMaterialRef.current.opacity =
-          0.35 + scanPulse * 0.55
+        intersectionMaterialRef.current.opacity = 0.35 + scanPulse * 0.55
       }
 
-      const decay = Math.exp(
-        -safeDelta * (6.8 + workload * 3.6),
-      )
+      const decay = Math.exp(-safeDelta * (6.8 + workload * 3.6))
       const mesh = tensorMeshRef.current
       for (let index = 0; index < TENSOR_VOXEL_COUNT; index += 1) {
         const x = tensor.positions[index * 3]
         const y = tensor.positions[index * 3 + 1]
         const z = tensor.positions[index * 3 + 2]
-        const hit =
-          Math.abs(x - planeX) < 0.095 &&
-          Math.abs(z - planeZ) < 0.095
-        tensor.activation[index] = Math.max(
-          tensor.activation[index] * decay,
-          hit ? 1 : 0,
-        )
+        const hit = Math.abs(x - planeX) < 0.095 && Math.abs(z - planeZ) < 0.095
+        tensor.activation[index] = Math.max(tensor.activation[index] * decay, hit ? 1 : 0)
         const activation = tensor.activation[index]
         tensorActivation += activation
         tensorPeak = Math.max(tensorPeak, activation)
@@ -478,10 +376,7 @@ export function GpuComputeMatrixExhibit({
           const scale =
             0.92 +
             activation * 1.75 +
-            Math.sin(
-              time * 2.1 + tensor.seeds[index] * TAU,
-            ) *
-              0.04
+            Math.sin(time * 2.1 + tensor.seeds[index] * TAU) * 0.04
           temporary.scale.setScalar(scale)
           temporary.matrix.compose(
             temporary.position,
@@ -492,10 +387,7 @@ export function GpuComputeMatrixExhibit({
           temporary.color
             .copy(CYBER_BLUE)
             .lerp(EMERALD, clamp01((x + 0.8) / 1.6))
-            .lerp(
-              HEAT_AMBER,
-              loadCurve * (0.08 + activation * 0.14),
-            )
+            .lerp(HEAT_AMBER, loadCurve * (0.08 + activation * 0.14))
             .lerp(RESULT_GOLD, activation * 0.88)
             .lerp(RESULT_WHITE, activation * 0.42)
           mesh.setColorAt(index, temporary.color)
@@ -508,41 +400,28 @@ export function GpuComputeMatrixExhibit({
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       }
       if (tensorMaterialRef.current) {
-        tensorMaterialRef.current.opacity =
-          (0.5 + tensorPeak * 0.42) * tensorWeight
+        tensorMaterialRef.current.opacity = (0.5 + tensorPeak * 0.42) * tensorWeight
       }
 
-      const accumulator =
-        accumulatorParticlesRef.current
+      const accumulator = accumulatorParticlesRef.current
       if (accumulator) {
-        for (
-          let index = 0;
-          index < ACCUMULATOR_PARTICLE_COUNT;
-          index += 1
-        ) {
+        for (let index = 0; index < ACCUMULATOR_PARTICLE_COUNT; index += 1) {
           const phase =
             (accumulatorPhaseRef.current[index] +
               safeDelta *
-                (0.34 +
-                  tensorActivation * 0.85 +
-                  workload * 0.72) *
+                (0.34 + tensorActivation * 0.85 + workload * 0.72) *
                 timeScale) %
             1
           accumulatorPhaseRef.current[index] = phase
-          const angle =
-            deterministic(index * 9 + 3) * TAU
-          const radius =
-            0.14 +
-            deterministic(index * 7 + 2) * 0.56
+          const angle = deterministic(index * 9 + 3) * TAU
+          const radius = 0.14 + deterministic(index * 7 + 2) * 0.56
           temporary.position.set(
             Math.cos(angle) * radius,
             1.18 + phase * 0.62,
             Math.sin(angle) * radius,
           )
           temporary.scale.setScalar(
-            0.006 +
-              tensorActivation * 0.008 +
-              deterministic(index * 3) * 0.003,
+            0.006 + tensorActivation * 0.008 + deterministic(index * 3) * 0.003,
           )
           temporary.matrix.compose(
             temporary.position,
@@ -555,31 +434,23 @@ export function GpuComputeMatrixExhibit({
       }
       if (accumulatorMaterialRef.current) {
         accumulatorMaterialRef.current.opacity =
-          (0.42 + tensorActivation * 0.48) *
-          tensorWeight
+          (0.42 + tensorActivation * 0.48) * tensorWeight
       }
     }
     if (tensorPointMaterialRef.current) {
       tensorPointMaterialRef.current.uniforms.uTime.value = time
       tensorPointMaterialRef.current.uniforms.uOpacity.value =
-        (0.72 +
-          tensorPeak * 0.18 +
-          workload * 0.06) *
-        tensorWeight
-      tensorPointMaterialRef.current.uniforms.uDpr.value =
-        state.viewport.dpr
-      tensorPointMaterialRef.current.uniforms.uWorkload.value =
-        workload
+        (0.72 + tensorPeak * 0.18 + workload * 0.06) * tensorWeight
+      tensorPointMaterialRef.current.uniforms.uDpr.value = state.viewport.dpr
+      tensorPointMaterialRef.current.uniforms.uWorkload.value = workload
     }
     if (siliconHeatMaterialRef.current) {
       siliconHeatMaterialRef.current.uniforms.uTime.value = time
-      siliconHeatMaterialRef.current.uniforms.uWorkload.value =
-        workload
+      siliconHeatMaterialRef.current.uniforms.uWorkload.value = workload
     }
     if (tensorHeatMaterialRef.current) {
       tensorHeatMaterialRef.current.uniforms.uTime.value = time
-      tensorHeatMaterialRef.current.uniforms.uWorkload.value =
-        workload
+      tensorHeatMaterialRef.current.uniforms.uWorkload.value = workload
     }
 
     const warp = warpStateRef.current
@@ -606,8 +477,7 @@ export function GpuComputeMatrixExhibit({
             .project(state.camera)
           const deltaU = temporary.position.x - pointer.u
           const deltaV = temporary.position.y - pointer.v
-          const distanceSquared =
-            deltaU * deltaU + deltaV * deltaV
+          const distanceSquared = deltaU * deltaU + deltaV * deltaV
           if (distanceSquared < closestDistance) {
             closestDistance = distanceSquared
             closestIndex = index
@@ -630,22 +500,16 @@ export function GpuComputeMatrixExhibit({
     }
 
     if (warp.active && tensorWeight > 0.2) {
-      warp.elapsed +=
-        safeDelta * timeScale * (0.82 + workload * 0.65)
+      warp.elapsed += safeDelta * timeScale * (0.82 + workload * 0.65)
       const warpDuration = 1.8
       warp.progress = clamp01(warp.elapsed / warpDuration)
-      const fade = clamp01(
-        (warpDuration - warp.elapsed) / 0.34,
-      )
+      const fade = clamp01((warpDuration - warp.elapsed) / 0.34)
       const beamMesh = warpBeamRef.current
       if (beamMesh) {
         beamMesh.visible = true
         for (let index = 0; index < GPU_WARP_SIZE; index += 1) {
           const beam = warpBeams[index]
-          const localElapsed = Math.max(
-            0,
-            warp.elapsed - beam.delay,
-          )
+          const localElapsed = Math.max(0, warp.elapsed - beam.delay)
           const launch = clamp01(localElapsed / 0.92)
           const eased = 1 - Math.pow(1 - launch, 3)
           const distance = eased * beam.length
@@ -656,23 +520,15 @@ export function GpuComputeMatrixExhibit({
             .addScaledVector(beam.direction, distance)
           temporary.warpTail
             .copy(temporary.warpHead)
-            .addScaledVector(
-              beam.direction,
-              -Math.min(segmentLength, distance),
-            )
+            .addScaledVector(beam.direction, -Math.min(segmentLength, distance))
           temporary.position
             .copy(temporary.warpTail)
             .add(temporary.warpHead)
             .multiplyScalar(0.5)
-          temporary.quaternion.setFromUnitVectors(
-            ZERO_Y,
-            beam.direction,
-          )
+          temporary.quaternion.setFromUnitVectors(ZERO_Y, beam.direction)
           const currentLength = Math.max(
             0.001,
-            temporary.warpTail.distanceTo(
-              temporary.warpHead,
-            ),
+            temporary.warpTail.distanceTo(temporary.warpHead),
           )
           const radius = 0.0045 + workload * 0.002
           temporary.scale.set(radius, currentLength, radius)
@@ -692,9 +548,7 @@ export function GpuComputeMatrixExhibit({
         warpCoreRef.current.visible = true
         warpCoreRef.current.position.copy(warp.origin)
         warpCoreRef.current.scale.setScalar(
-          0.035 +
-            Math.sin(warp.elapsed * 18) * 0.008 +
-            fade * 0.018,
+          0.035 + Math.sin(warp.elapsed * 18) * 0.008 + fade * 0.018,
         )
       }
       if (warpCoreMaterialRef.current) {
@@ -703,13 +557,10 @@ export function GpuComputeMatrixExhibit({
       if (warpRingRef.current) {
         warpRingRef.current.visible = true
         warpRingRef.current.position.copy(warp.origin)
-        warpRingRef.current.scale.setScalar(
-          0.8 + warp.progress * 4.2,
-        )
+        warpRingRef.current.scale.setScalar(0.8 + warp.progress * 4.2)
       }
       if (warpRingMaterialRef.current) {
-        warpRingMaterialRef.current.opacity =
-          (1 - warp.progress) * 0.62
+        warpRingMaterialRef.current.opacity = (1 - warp.progress) * 0.62
       }
       if (warp.elapsed >= warpDuration) {
         warp.active = false
@@ -738,16 +589,12 @@ export function GpuComputeMatrixExhibit({
       temporary.rayDirection
         .subVectors(temporary.rayTarget, temporary.rayOrigin)
         .normalize()
-      raycaster.ray.set(
-        temporary.rayOrigin,
-        temporary.rayDirection,
-      )
+      raycaster.ray.set(temporary.rayOrigin, temporary.rayDirection)
       const hitDecay = 1 - Math.exp(-safeDelta * 9.5)
       for (let index = 0; index < bvhNodes.length; index += 1) {
         const node = bvhNodes[index]
         const hit = raycaster.ray.intersectsBox(node.bounds)
-        bvhHitLevels[index] +=
-          ((hit ? 1 : 0) - bvhHitLevels[index]) * hitDecay
+        bvhHitLevels[index] += ((hit ? 1 : 0) - bvhHitLevels[index]) * hitDecay
         const level = bvhHitLevels[index]
         if (level > 0.18) bvhHits += 1
         const material = bvhMaterialRefs.current[index]
@@ -759,15 +606,10 @@ export function GpuComputeMatrixExhibit({
             clamp01(level * (0.7 + depthBoost)),
           )
           material.color.copy(temporary.color)
-          material.opacity =
-            0.09 +
-            level * (0.45 + (3 - node.depth) * 0.08) *
-              bvhWeight
+          material.opacity = 0.09 + level * (0.45 + (3 - node.depth) * 0.08) * bvhWeight
         }
       }
-      const rayPosition = bvhRayGeometry.getAttribute(
-        'position',
-      ) as THREE.BufferAttribute
+      const rayPosition = bvhRayGeometry.getAttribute('position') as THREE.BufferAttribute
       rayPosition.array[0] = temporary.rayOrigin.x
       rayPosition.array[1] = temporary.rayOrigin.y
       rayPosition.array[2] = temporary.rayOrigin.z
@@ -777,23 +619,14 @@ export function GpuComputeMatrixExhibit({
       rayPosition.needsUpdate = true
 
       if (bvhRayBeamRef.current) {
-        const length = temporary.rayOrigin.distanceTo(
-          temporary.rayTarget,
-        )
+        const length = temporary.rayOrigin.distanceTo(temporary.rayTarget)
         temporary.rayMidpoint
           .copy(temporary.rayOrigin)
           .add(temporary.rayTarget)
           .multiplyScalar(0.5)
-        temporary.quaternion.setFromUnitVectors(
-          ZERO_Y,
-          temporary.rayDirection,
-        )
-        bvhRayBeamRef.current.position.copy(
-          temporary.rayMidpoint,
-        )
-        bvhRayBeamRef.current.quaternion.copy(
-          temporary.quaternion,
-        )
+        temporary.quaternion.setFromUnitVectors(ZERO_Y, temporary.rayDirection)
+        bvhRayBeamRef.current.position.copy(temporary.rayMidpoint)
+        bvhRayBeamRef.current.quaternion.copy(temporary.quaternion)
         bvhRayBeamRef.current.scale.set(
           0.012 + bvhHits * 0.0016,
           length,
@@ -801,46 +634,33 @@ export function GpuComputeMatrixExhibit({
         )
       }
       if (bvhRayHeadRef.current) {
-        bvhRayHeadRef.current.position.copy(
-          temporary.rayTarget,
-        )
-        bvhRayHeadRef.current.scale.setScalar(
-          0.04 + bvhHits * 0.006,
-        )
+        bvhRayHeadRef.current.position.copy(temporary.rayTarget)
+        bvhRayHeadRef.current.scale.setScalar(0.04 + bvhHits * 0.006)
       }
       if (bvhRayMaterialRef.current) {
-        bvhRayMaterialRef.current.opacity =
-          (0.4 + bvhHits * 0.05) * bvhWeight
+        bvhRayMaterialRef.current.opacity = (0.4 + bvhHits * 0.05) * bvhWeight
       }
-      rayProgress =
-        (Math.sin(time * 0.41) + 1) * 0.5
+      rayProgress = (Math.sin(time * 0.41) + 1) * 0.5
     }
 
     dataTimerRef.current += safeDelta
     const host = hostRef.current
-    if (host && dataTimerRef.current >= 0.1) {
+    if (diagnosticsEnabled && host && dataTimerRef.current >= 0.1) {
       dataTimerRef.current = 0
       const telemetry = getGpuComputeTelemetry(workload, time)
       host.dataset.gpuComputeMode = galleryState.gpuComputeMode
       host.dataset.gpuWorkload = workload.toFixed(3)
-      host.dataset.gpuTensorActivation =
-        tensorActivation.toFixed(3)
+      host.dataset.gpuTensorActivation = tensorActivation.toFixed(3)
       host.dataset.gpuBvhHits = String(bvhHits)
       host.dataset.gpuBusEnergy = busEnergy.toFixed(3)
       host.dataset.gpuRayProgress = rayProgress.toFixed(3)
       host.dataset.gpuTflops = telemetry.tflops.toFixed(1)
-      host.dataset.gpuMemoryBandwidth =
-        telemetry.memoryBandwidth.toFixed(3)
-      host.dataset.gpuHeatmapIntensity =
-        telemetry.heat.toFixed(3)
-      host.dataset.gpuScanMultiplier =
-        scanMultiplier.toFixed(3)
+      host.dataset.gpuMemoryBandwidth = telemetry.memoryBandwidth.toFixed(3)
+      host.dataset.gpuHeatmapIntensity = telemetry.heat.toFixed(3)
+      host.dataset.gpuScanMultiplier = scanMultiplier.toFixed(3)
       host.dataset.gpuWarpActive = String(warp.active)
-      host.dataset.gpuWarpCount = warp.active
-        ? String(GPU_WARP_SIZE)
-        : '0'
-      host.dataset.gpuWarpProgress =
-        warp.progress.toFixed(3)
+      host.dataset.gpuWarpCount = warp.active ? String(GPU_WARP_SIZE) : '0'
+      host.dataset.gpuWarpProgress = warp.progress.toFixed(3)
       host.dataset.gpuWarpVoxel = String(warp.voxelIndex)
       const points = tensorPointsRef.current
       if (points) {
@@ -854,8 +674,7 @@ export function GpuComputeMatrixExhibit({
           .applyMatrix4(points.matrixWorld)
           .project(state.camera)
         host.dataset.gpuVoxelAnchorNdc =
-          `${temporary.position.x.toFixed(3)},` +
-          temporary.position.y.toFixed(3)
+          `${temporary.position.x.toFixed(3)},` + temporary.position.y.toFixed(3)
       }
     }
   })
@@ -865,7 +684,7 @@ export function GpuComputeMatrixExhibit({
       ref={sceneGroupRef}
       position={[0, -0.14, 0]}
       rotation={[0.2, 0, 0]}
-      scale={mode === 'darkroom' ? 1.04 : 0.88}
+      scale={1.04}
     >
       <mesh position={[0, -0.37, 0]}>
         <boxGeometry args={[3.12, 0.095, 2.36]} />
@@ -887,11 +706,7 @@ export function GpuComputeMatrixExhibit({
           emissiveIntensity={0.045}
         />
       </mesh>
-      <mesh
-        position={[0, -0.304, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        renderOrder={2}
-      >
+      <mesh position={[0, -0.304, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
         <planeGeometry args={[2.9, 2.14, 1, 1]} />
         <shaderMaterial
           ref={siliconHeatMaterialRef}
@@ -947,11 +762,7 @@ export function GpuComputeMatrixExhibit({
         </group>
       ))}
 
-      {[
-        '#53f4ff',
-        '#5dffc6',
-        '#ffd36a',
-      ].map((color, group) => (
+      {['#53f4ff', '#5dffc6', '#ffd36a'].map((color, group) => (
         <instancedMesh
           key={`bus-${group}`}
           ref={(mesh) => {
@@ -1033,16 +844,9 @@ export function GpuComputeMatrixExhibit({
             toneMapped={false}
           />
         </points>
-        <mesh
-          position={[0, TENSOR_CENTER_Y, 0]}
-          renderOrder={6}
-        >
+        <mesh position={[0, TENSOR_CENTER_Y, 0]} renderOrder={6}>
           <boxGeometry
-            args={[
-              TENSOR_EXTENT * 2.06,
-              TENSOR_EXTENT * 2.06,
-              TENSOR_EXTENT * 2.06,
-            ]}
+            args={[TENSOR_EXTENT * 2.06, TENSOR_EXTENT * 2.06, TENSOR_EXTENT * 2.06]}
           />
           <shaderMaterial
             ref={tensorHeatMaterialRef}
@@ -1076,11 +880,7 @@ export function GpuComputeMatrixExhibit({
             toneMapped={false}
           />
         </instancedMesh>
-        <mesh
-          ref={warpCoreRef}
-          visible={false}
-          renderOrder={14}
-        >
+        <mesh ref={warpCoreRef} visible={false} renderOrder={14}>
           <octahedronGeometry args={[1, 1]} />
           <meshBasicMaterial
             ref={warpCoreMaterialRef}
@@ -1114,11 +914,7 @@ export function GpuComputeMatrixExhibit({
         </mesh>
         <mesh position={[0, TENSOR_CENTER_Y, 0]}>
           <boxGeometry
-            args={[
-              TENSOR_EXTENT * 2.12,
-              TENSOR_EXTENT * 2.12,
-              TENSOR_EXTENT * 2.12,
-            ]}
+            args={[TENSOR_EXTENT * 2.12, TENSOR_EXTENT * 2.12, TENSOR_EXTENT * 2.12]}
           />
           <meshBasicMaterial
             color="#6ceaff"
@@ -1136,9 +932,7 @@ export function GpuComputeMatrixExhibit({
           rotation={[0, Math.PI / 2, 0]}
           renderOrder={4}
         >
-          <planeGeometry
-            args={[TENSOR_SCAN_PLANE_SIZE, TENSOR_SCAN_PLANE_SIZE]}
-          />
+          <planeGeometry args={[TENSOR_SCAN_PLANE_SIZE, TENSOR_SCAN_PLANE_SIZE]} />
           <meshBasicMaterial
             ref={planeAMaterialRef}
             color="#36ff9f"
@@ -1149,10 +943,7 @@ export function GpuComputeMatrixExhibit({
             blending={THREE.AdditiveBlending}
             toneMapped={false}
           />
-          <lineSegments
-            geometry={scanGridGeometry}
-            position={[0, 0, 0.003]}
-          >
+          <lineSegments geometry={scanGridGeometry} position={[0, 0, 0.003]}>
             <lineBasicMaterial
               color="#77ffd0"
               transparent
@@ -1163,14 +954,8 @@ export function GpuComputeMatrixExhibit({
             />
           </lineSegments>
         </mesh>
-        <mesh
-          ref={planeBRef}
-          position={[0, TENSOR_CENTER_Y, 0.9]}
-          renderOrder={4}
-        >
-          <planeGeometry
-            args={[TENSOR_SCAN_PLANE_SIZE, TENSOR_SCAN_PLANE_SIZE]}
-          />
+        <mesh ref={planeBRef} position={[0, TENSOR_CENTER_Y, 0.9]} renderOrder={4}>
+          <planeGeometry args={[TENSOR_SCAN_PLANE_SIZE, TENSOR_SCAN_PLANE_SIZE]} />
           <meshBasicMaterial
             ref={planeBMaterialRef}
             color="#2f8dff"
@@ -1181,10 +966,7 @@ export function GpuComputeMatrixExhibit({
             blending={THREE.AdditiveBlending}
             toneMapped={false}
           />
-          <lineSegments
-            geometry={scanGridGeometry}
-            position={[0, 0, 0.003]}
-          >
+          <lineSegments geometry={scanGridGeometry} position={[0, 0, 0.003]}>
             <lineBasicMaterial
               color="#77c9ff"
               transparent
@@ -1195,11 +977,7 @@ export function GpuComputeMatrixExhibit({
             />
           </lineSegments>
         </mesh>
-        <mesh
-          ref={intersectionRef}
-          position={[0, TENSOR_CENTER_Y, 0]}
-          renderOrder={8}
-        >
+        <mesh ref={intersectionRef} position={[0, TENSOR_CENTER_Y, 0]} renderOrder={8}>
           <cylinderGeometry args={[0.018, 0.018, 1.7, 8]} />
           <meshBasicMaterial
             ref={intersectionMaterialRef}
@@ -1213,11 +991,7 @@ export function GpuComputeMatrixExhibit({
         </mesh>
         <instancedMesh
           ref={accumulatorParticlesRef}
-          args={[
-            undefined,
-            undefined,
-            ACCUMULATOR_PARTICLE_COUNT,
-          ]}
+          args={[undefined, undefined, ACCUMULATOR_PARTICLE_COUNT]}
           frustumCulled={false}
           renderOrder={9}
         >

@@ -1,11 +1,8 @@
+import { SITE_METADATA } from '../../data/siteMetadata'
 import type { en } from './en'
 
 export const zh: typeof en = {
-  meta: {
-    title: 'NODE/01 | 个人数字展厅',
-    description:
-      'NODE/01 个人数字展厅，一个以实时图形、交互设计和新媒体实验构成的数字观测站。',
-  },
+  meta: SITE_METADATA.zh,
   language: {
     switcherLabel: '界面语言',
     english: 'EN',
@@ -15,6 +12,10 @@ export const zh: typeof en = {
   },
   common: {
     brand: 'NODE/01',
+    loading: '正在加载…',
+    closePanel: '关闭面板',
+    dismissNotification: '关闭通知',
+    resetControl: '重置{label}',
     keyboard: {
       command: 'K',
       escape: 'ESC',
@@ -27,6 +28,19 @@ export const zh: typeof en = {
       deltaTime: 'Δt',
       multiplier: 'x',
     },
+  },
+  recovery: {
+    reload: '重新加载页面',
+    disable3d: '关闭 3D 并继续浏览',
+    rootTitle: '展厅暂时无法显示',
+    rootResource: '部分资源加载失败。请检查网络后重新加载页面。',
+    rootRender: '渲染发生异常。可以重试，或关闭 3D 后继续浏览文字与案例。',
+    rootRetry: '重试渲染',
+    sectionTitle: '此区域暂时无法显示',
+    sectionResource: '资源加载失败。检查网络后重新加载页面，其他区块仍可浏览。',
+    sectionGraphics: '浏览器无法初始化 3D。可以关闭 3D，继续浏览导航、文字与技术案例。',
+    sectionRender: '此区域的渲染发生异常，可以重试或继续浏览其他内容。',
+    sectionRetry: '重试此区域',
   },
   nav: {
     brandSubtitle: '个人数字展厅',
@@ -228,6 +242,7 @@ export const zh: typeof en = {
       pause: '暂停终端模拟',
       resume: '继续终端模拟',
       outputAria: '终端命令输出',
+      followOutput: '跟随最新终端输出',
       inputAria: '输入终端命令',
       unknownCommand: 'command not found. 输入 help 查看可用指令。',
       bootLines: [
@@ -477,6 +492,7 @@ export const zh: typeof en = {
     pauseTour: '暂停展馆巡礼',
     startTour: '开始展馆巡礼',
     tourDirector: {
+      waitingForChapter: '等待当前展品就绪',
       launch: '开启光学巡礼演出',
       launchShort: '光学巡礼演出',
       pause: '暂停光学巡礼',
@@ -513,6 +529,7 @@ export const zh: typeof en = {
       enterCompact: '进入暗房实验台',
     },
     caseStudy: {
+      loadingTitle: '正在打开技术案例',
       eyebrow: '技术案例档案',
       title: '目标、系统与可验证结果',
       expand: '展开技术档案',
@@ -675,6 +692,13 @@ export const zh: typeof en = {
       powerStandby: '待机',
     },
     audioStageInteraction: {
+      playbackStarting: '正在启动音频…',
+      playbackStarted: '声光舞台已启动',
+      playbackCancelled: '已取消音频启动',
+      playbackFailed: '音频无法启动，请检查浏览器音频权限后重试。视觉预览仍可使用。',
+      cancelStartup: '取消启动',
+      startingStatus: '启动中',
+      errorStatus: '启动失败',
       play: '开启声光演出',
       pause: '暂停声光演出',
       idle: '待命',
@@ -738,7 +762,7 @@ export const zh: typeof en = {
       bvhShort: 'BVH',
       workload: '算力吞吐率',
       workloadShort: '负载',
-      tflops: 'TFLOPS',
+      tflops: 'TFLOPS（模拟）',
       memoryBandwidth: 'HBM 带宽',
       thermalNominal: '正常运行',
       thermalSaturated: 'FP8 满载',
@@ -820,6 +844,19 @@ export const zh: typeof en = {
       },
     },
     darkroom: {
+      loadingTitle: '正在打开光学暗房',
+      loadingScene: '正在加载三维展品…',
+      panelTabs: '暗房面板',
+      tabs: { scene: '场景', parameters: '参数', case: '案例' },
+      interactionModes: { interact: '交互', orbit: '环绕', pan: '平移' },
+      zoomIn: '放大场景',
+      zoomOut: '缩小场景',
+      cameraResetShort: '复位',
+      toggleParameters: '参数面板',
+      gravityCenter: '引力中心位置',
+      crystalOrientation: '晶体朝向',
+      activateGravity: '启动引力',
+      releaseGravity: '释放引力',
       eyebrow: '光学暗房',
       previous: '上一个光学展品',
       next: '下一个光学展品',
@@ -838,7 +875,7 @@ export const zh: typeof en = {
       resetParameters: '重置当前展品参数',
       reset: '重置',
       render: '渲染',
-      photonFlux: '光子通量',
+      photonFlux: '模拟光子通量',
       photonsPerSecond: '光子 / 秒',
       presets: '光学预设',
       custom: '自定义',
@@ -938,6 +975,7 @@ export const zh: typeof en = {
   },
   graphicsRuntime: {
     contextEyebrow: '图形运行时',
+    contextOwners: { hero: '首页场景', architecture: '架构场景', darkroom: '光学暗房' },
     contextLost: '3D 图形上下文已中断。',
     contextLostDetail:
       '浏览器正在尝试自动恢复；你也可以切换到纯静态模式继续浏览。',

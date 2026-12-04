@@ -13,7 +13,8 @@ import {
 import { useExhibitParamsStore } from '../../store/gallery/hooks'
 import type { ExhibitMeta } from '../../store/useGalleryStore'
 import { cn } from '../../lib/cn'
-import type { GalleryPointerState } from './OpticalExhibitScene'
+import { isComposingKey } from '../../utils/recovery'
+import type { GalleryPointerState } from './gallerySceneTypes'
 
 type DragMode = 'emitter' | 'crystal'
 
@@ -159,6 +160,7 @@ export function PrismInteractionSurface({
   const handleEmitterKeyDown = (
     event: KeyboardEvent<HTMLDivElement>,
   ) => {
+    if (isComposingKey(event.nativeEvent)) return
     const step = event.shiftKey ? 8 : 2
     let nextIncidence = incidence
 
@@ -185,6 +187,7 @@ export function PrismInteractionSurface({
   const handleCrystalKeyDown = (
     event: KeyboardEvent<HTMLDivElement>,
   ) => {
+    if (isComposingKey(event.nativeEvent)) return
     const step = event.shiftKey ? 0.16 : 0.07
     let nextU = pose.x
     let nextV = pose.y
@@ -233,6 +236,7 @@ export function PrismInteractionSurface({
         onPointerMove={moveDrag}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
         onKeyDown={handleEmitterKeyDown}
         className={cn(
           'group pointer-events-auto absolute left-[1%] top-[20%] h-[58%] w-[36%] cursor-ns-resize touch-none outline-none',
@@ -278,6 +282,7 @@ export function PrismInteractionSurface({
         onPointerMove={moveDrag}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
         onKeyDown={handleCrystalKeyDown}
         className={cn(
           'group pointer-events-auto absolute left-[37%] top-[14%] h-[66%] w-[35%] touch-none rounded-full outline-none',

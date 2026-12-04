@@ -1,3 +1,5 @@
+import { QualitySelector } from '../ui/QualitySelector'
+import { isComposingKey } from '../../utils/recovery'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   Activity,
@@ -10,11 +12,11 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, type MouseEvent } from 'react'
 import { SHOWROOM_SECTIONS, type SectionId } from '../../data/sections'
 import { VFX_PRESETS } from '../../data/vfxPresets'
 import { useInterfaceSound } from '../../hooks/useInterfaceSound'
-import { useModalLayer } from '../../hooks/useModalLayer'
+import { MODAL_LEVEL, useModalLayer } from '../../hooks/useModalLayer'
 import {
   formatTranslation,
   useI18n,
@@ -94,7 +96,7 @@ function FpsToggle() {
         playSound('toggle')
       }}
       className={cn(
-        'hidden size-9 place-items-center border transition-colors duration-300 sm:grid xl:hidden 2xl:grid',
+        'grid size-11 place-items-center border transition-colors duration-300 min-[1366px]:size-9',
         enabled
           ? 'border-signal/45 bg-signal/10 text-signal'
           : 'border-white/10 bg-white/[0.025] text-mist hover:border-white/25 hover:text-frost',
@@ -124,7 +126,7 @@ function VfxPresetSwitcher({
       className={
         expanded
           ? 'grid grid-cols-3 gap-1.5'
-          : 'hidden items-center gap-1 border border-white/[0.08] bg-white/[0.025] p-1 xl:flex'
+          : 'hidden items-center gap-1 border border-white/[0.08] bg-white/[0.025] p-1 min-[1366px]:flex'
       }
     >
       {VFX_PRESETS.map((preset) => {
@@ -178,10 +180,10 @@ function VfxPresetSwitcher({
               ) : null}
             </span>
             {expanded ? (
-              <span className="min-w-0">
+              <span className="w-full min-w-0">
                 <span
                   className={cn(
-                    'block truncate text-[11px]',
+                    'block break-words text-[12px]',
                     active
                       ? 'text-frost'
                       : 'text-[var(--text-secondary)]',
@@ -189,7 +191,7 @@ function VfxPresetSwitcher({
                 >
                   {presetCopy.label}
                 </span>
-                <span className="mt-0.5 block truncate font-mono text-[11px] text-[var(--text-tertiary)]">
+                <span className="mt-0.5 block break-words font-mono text-[12px] text-[var(--text-tertiary)]">
                   {presetCopy.subtitle}
                 </span>
               </span>
@@ -221,26 +223,27 @@ function CommandPaletteToggle() {
         open ? t.nav.command.close : t.nav.command.open
       }
       aria-pressed={open}
-      onClick={() => {
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true })
         toggleCommandPalette()
         playSound('toggle')
       }}
       className={cn(
-        'flex h-9 items-center gap-2 border px-2.5 transition-colors duration-300',
+        'flex h-11 min-w-11 items-center justify-center gap-2 border px-2.5 transition-colors duration-300 min-[1366px]:h-9',
         open
           ? 'border-signal/45 bg-signal/10 text-signal'
           : 'border-white/10 bg-white/[0.025] text-mist hover:border-white/25 hover:text-frost',
       )}
     >
       <Search size={15} strokeWidth={1.7} />
-      <span className="hidden font-mono text-[11px] text-[var(--text-secondary)] md:inline">
+      <span className="hidden font-mono text-[12px] text-[var(--text-secondary)] min-[1366px]:inline">
         {t.common.keyboard.command}
       </span>
     </button>
   )
 }
 
-function TelemetryToggle() {
+function TelemetryToggle({ onToggle }: { onToggle?: () => void }) {
   const { t } = useI18n()
   const open = useAppStore((state) => state.telemetryOpen)
   const toggleTelemetry = useAppStore((state) => state.toggleTelemetry)
@@ -258,10 +261,11 @@ function TelemetryToggle() {
       aria-pressed={open}
       onClick={() => {
         toggleTelemetry()
+        onToggle?.()
         playSound('toggle')
       }}
       className={cn(
-        'grid size-9 place-items-center border transition-colors duration-300',
+        'grid size-11 place-items-center border transition-colors duration-300 min-[1366px]:size-9',
         open
           ? 'border-signal/45 bg-signal/10 text-signal'
           : 'border-white/10 bg-white/[0.025] text-mist hover:border-white/25 hover:text-frost',
@@ -293,7 +297,7 @@ function SoundToggle() {
         playSound('toggle', nextState)
       }}
       className={cn(
-        'grid size-9 place-items-center border transition-colors duration-300',
+        'grid size-11 place-items-center border transition-colors duration-300 min-[1366px]:size-9',
         enabled
           ? 'border-amber/45 bg-amber/10 text-amber'
           : 'border-white/10 bg-white/[0.025] text-mist hover:border-white/25 hover:text-frost',
@@ -322,7 +326,7 @@ function FpsReadout() {
           exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.2 }}
           aria-label={t.nav.fps.liveTelemetry}
-          className="fixed right-4 top-[84px] z-40 flex items-center gap-3 border border-white/10 bg-[#030507]/96 px-3 py-2 font-mono text-[11px] text-mist shadow-2xl shadow-black/30 sm:right-6 md:right-8"
+          className="fixed right-4 top-[84px] z-40 flex items-center gap-3 border border-white/10 bg-[#030507]/96 px-3 py-2 font-mono text-[12px] text-mist shadow-2xl shadow-black/30 sm:right-6 md:right-8"
         >
           <span className="flex h-4 items-end gap-0.5" aria-hidden="true">
             {[0.45, 0.7, 1].map((height, index) => (
@@ -362,7 +366,7 @@ function BrandMark({
     <a
       href="#home"
       onClick={(event) => onNavigate(event, 'home')}
-      className="group flex items-center gap-3"
+      className="group flex min-h-11 items-center gap-3"
     >
       <span className="relative grid size-8 place-items-center border border-white/15 bg-white/[0.025] transition-colors group-hover:border-signal/40">
         <Icon
@@ -376,7 +380,7 @@ function BrandMark({
         <span className="block font-mono text-[12px] font-medium text-frost">
           {t.common.brand}
         </span>
-        <span className="mt-1.5 hidden text-[11px] text-[var(--text-secondary)] sm:block">
+        <span className="mt-1.5 hidden text-[12px] text-[var(--text-secondary)] sm:block">
           {t.nav.brandSubtitle}
         </span>
       </span>
@@ -387,36 +391,51 @@ function BrandMark({
 export function Navbar() {
   const { t } = useI18n()
   const activeSection = useAppStore((state) => state.activeSection)
-  const toggleTelemetry = useAppStore((state) => state.toggleTelemetry)
   const lenis = useSmoothScroll()
   const playSound = useInterfaceSound()
-  const [menuOpen, setMenuOpen] = useState(false)
+  const menuOpen = useAppStore((state) => state.mobileNavigationOpen)
+  const setMenuOpen = useAppStore((state) => state.setMobileNavigationOpen)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const reducedMotion = useReducedMotion()
-  const isTopLayer = useModalLayer(menuOpen)
+  const isTopLayer = useModalLayer(menuOpen, MODAL_LEVEL.navigation)
 
   useEffect(() => {
     if (!menuOpen || !isTopLayer) return
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key !== 'Escape' || isComposingKey(event)) return
+      event.preventDefault()
+      setMenuOpen(false)
+      menuButton.current?.focus({ preventScroll: true })
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isTopLayer, menuOpen])
+  }, [isTopLayer, menuOpen, setMenuOpen])
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 1366px)')
+    const closeDesktopMenu = () => {
+      if (desktop.matches) setMenuOpen(false)
+    }
+    desktop.addEventListener('change', closeDesktopMenu)
+    return () => desktop.removeEventListener('change', closeDesktopMenu)
+  }, [setMenuOpen])
 
   const handleNavigate = (
     event: MouseEvent<HTMLAnchorElement>,
     id: SectionId,
   ) => {
     event.preventDefault()
-    setMenuOpen(false)
     playSound('navigate')
     navigateToSection(id, { lenis })
   }
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.08] bg-[#030507]/95 shadow-[0_12px_30px_rgba(0,0,0,0.22)]">
+    <header
+      style={{ zIndex: MODAL_LEVEL.navigation }}
+      className="fixed inset-x-0 top-0 border-b border-white/[0.08] bg-[#030507]/95 shadow-[0_12px_30px_rgba(0,0,0,0.22)]"
+    >
       <div
         data-scroll-progress-line
         className="pointer-events-none absolute inset-x-0 bottom-[-1px] h-px origin-left bg-signal/35"
@@ -443,26 +462,29 @@ export function Navbar() {
         <div className="flex items-center gap-1.5 max-[359px]:gap-1">
           <VfxPresetSwitcher />
           <CommandPaletteToggle />
-          <FpsToggle />
-          <div className="max-[359px]:hidden">
+          <div className="hidden 2xl:block">
+            <FpsToggle />
+          </div>
+          <div className="hidden min-[1366px]:block">
             <TelemetryToggle />
           </div>
-          <SoundToggle />
+          <div className="hidden min-[1366px]:block"><SoundToggle /></div>
           <LanguageSwitcher />
-          <div className="hidden sm:block">
+          <div className="hidden min-[1366px]:block">
             <SoundSpectrum />
           </div>
-          <div className="hidden sm:block xl:hidden 2xl:block">
+          <div className="hidden 2xl:block">
             <ScrollProgressRing />
           </div>
           <button
+            ref={menuButton}
             type="button"
             title={menuOpen ? t.nav.closeMenu : t.nav.openMenu}
             aria-label={menuOpen ? t.nav.closeMenu : t.nav.openMenu}
             aria-expanded={menuOpen}
             aria-controls="mobile-navigation"
-            onClick={() => setMenuOpen((open) => !open)}
-            className="grid size-9 place-items-center border border-white/10 bg-white/[0.025] text-frost transition-colors hover:border-white/25 min-[1366px]:hidden"
+            onClick={() => setMenuOpen(!menuOpen)}
+            className="grid size-11 place-items-center border border-white/10 bg-white/[0.025] text-frost transition-colors hover:border-white/25 min-[1366px]:hidden"
           >
             {menuOpen ? (
               <X size={17} strokeWidth={1.7} />
@@ -482,10 +504,16 @@ export function Navbar() {
             aria-label={t.nav.mobileNavigation}
             initial={reducedMotion ? false : { opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
+            exit={{ opacity: 0, y: -8, pointerEvents: 'none' }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="border-t border-white/[0.07] bg-[#030507]/98 px-4 py-4 sm:px-6 min-[1366px]:hidden"
+            data-lenis-prevent
+            className="max-h-[calc(var(--showroom-viewport-height)-72px)] overflow-y-auto overscroll-contain border-t border-white/[0.07] bg-[#030507]/98 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 min-[1366px]:hidden"
           >
+            <div className="mb-4 flex items-center gap-3">
+              <SoundToggle />
+              <FpsToggle />
+              <TelemetryToggle onToggle={() => setMenuOpen(false)} />
+            </div>
             <div className="grid gap-1">
               {SHOWROOM_SECTIONS.map((section, index) => (
                 <a
@@ -503,32 +531,19 @@ export function Navbar() {
                   )}
                 >
                   <span>{t.nav.sections[section.id]}</span>
-                  <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                  <span className="font-mono text-[12px] text-[var(--text-secondary)]">
                     0{index + 1}
                   </span>
                 </a>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                toggleTelemetry()
-                setMenuOpen(false)
-              }}
-              className="mt-4 hidden h-10 w-full items-center justify-between border border-white/[0.08] bg-white/[0.025] px-3 font-mono text-[11px] text-[var(--text-secondary)] max-[359px]:flex"
-            >
-              <span className="flex items-center gap-2">
-                <Gauge size={12} strokeWidth={1.6} />
-                {t.nav.telemetry.open}
-              </span>
-              <span className="size-1 bg-signal" />
-            </button>
+            <div className="mt-4"><QualitySelector /></div>
             <div className="mt-4 border-t border-white/[0.07] pt-4">
               <div className="mb-2 flex items-center justify-between">
-                <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                <span className="font-mono text-[12px] text-[var(--text-secondary)]">
                   {t.nav.overdrive.label}
                 </span>
-                <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
+                <span className="font-mono text-[12px] text-[var(--text-tertiary)]">
                   {t.nav.overdrive.title}
                 </span>
               </div>

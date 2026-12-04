@@ -10,6 +10,7 @@ const DIALOG_FOCUSABLE_SELECTOR = [
   'input:not([disabled]):not([type="hidden"])',
   'select:not([disabled])',
   'textarea:not([disabled])',
+  'details > summary:first-of-type',
   '[contenteditable="true"]',
   '[tabindex]:not([tabindex="-1"])',
 ].join(',')
@@ -35,9 +36,8 @@ export function trackRuntimeErrors(page: Page) {
 }
 
 export async function gotoShowroom(page: Page) {
-  const response = await page.goto('/')
+  const response = await page.goto('./', { waitUntil: 'domcontentloaded' })
   expect(response?.ok(), 'Showroom response').toBe(true)
-  await page.waitForLoadState('networkidle')
   await expect(page.locator('h1')).toBeVisible()
 }
 
@@ -83,9 +83,10 @@ export async function openPrismDarkroom(page: Page) {
   await expect(dialog).toBeVisible({ timeout: 15_000 })
   await expect(
     page.locator('[data-gallery-shared-canvas]'),
-  ).toHaveAttribute('data-gallery-view-count', '1', {
-    timeout: 15_000,
+  ).toHaveAttribute('data-exhibit-frame-ready', 'prism-caustics', {
+    timeout: 25_000,
   })
+  if ((page.viewportSize()?.width ?? 1440) < 1024) await page.locator('[data-darkroom-tab-button="parameters"]').click()
   return { dialog, trigger }
 }
 
@@ -100,6 +101,8 @@ export async function focusDialogBoundary(
       ).filter((candidate) => {
         const style = window.getComputedStyle(candidate)
         return (
+          candidate.tabIndex >= 0 &&
+          !candidate.closest('[inert]') &&
           style.display !== 'none' &&
           style.visibility !== 'hidden' &&
           candidate.getClientRects().length > 0

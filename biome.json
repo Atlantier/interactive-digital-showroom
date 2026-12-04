@@ -21,7 +21,7 @@
         "noUnusedImports": "error",
         "noUnusedVariables": "error",
         "useExhaustiveDependencies": {
-          "level": "warn",
+          "level": "error",
           "options": {
             "reportUnnecessaryDependencies": false
           }
@@ -32,7 +32,7 @@
         "noFloatingPromises": "error"
       },
       "suspicious": {
-        "noExplicitAny": "off",
+        "noExplicitAny": "error",
         "useIterableCallbackReturn": "error"
       }
     }

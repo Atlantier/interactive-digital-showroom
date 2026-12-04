@@ -1,3 +1,5 @@
+import { motion } from 'framer-motion'
+import { preloadExhibit } from './exhibitRegistry'
 import { ArrowUpRight, Crosshair, ScanLine } from 'lucide-react'
 import {
   lazy,
@@ -9,15 +11,9 @@ import {
 import { useInViewAnimation } from '../../hooks/useInViewAnimation'
 import { useGraphicsRuntime } from '../../hooks/useGraphicsRuntime'
 import { useInterfaceSound } from '../../hooks/useInterfaceSound'
-import {
-  formatTranslation,
-  useI18n,
-} from '../../i18n/useI18n'
+import { formatTranslation, useI18n } from '../../i18n/useI18n'
 import { cn } from '../../lib/cn'
-import {
-  useExhibitParamsStore,
-  useGalleryUiStore,
-} from '../../store/gallery/hooks'
+import { useExhibitParamsStore, useGalleryUiStore } from '../../store/gallery/hooks'
 import { GALLERY_EXHIBITS } from '../../store/useGalleryStore'
 import { HologramModelSelector } from './HologramModelSelector'
 import { ParticleMorphSelector } from './ParticleMorphSelector'
@@ -49,11 +45,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
-function normalizedParameter(
-  value: number,
-  min: number,
-  max: number,
-) {
+function normalizedParameter(value: number, min: number, max: number) {
   return clamp((value - min) / Math.max(0.0001, max - min), 0, 1)
 }
 
@@ -70,39 +62,30 @@ export function ExhibitPedestal({
   const graphicsRuntime = useGraphicsRuntime()
   const exhibit = useExhibitParamsStore(
     (state) =>
-      state.exhibits.find(
-        (candidate) => candidate.id === exhibitId,
-      ) ?? GALLERY_EXHIBITS[index],
+      state.exhibits.find((candidate) => candidate.id === exhibitId) ??
+      GALLERY_EXHIBITS[index],
   )
   const stageRef = useRef<HTMLDivElement>(null)
   const inView = useInViewAnimation(stageRef, {
     rootMargin: '0px 0px -8% 0px',
     threshold: 0.04,
   })
-  const modalOpen = useGalleryUiStore(
-    (state) => state.activeExhibitId !== null,
-  )
-  const setActiveExhibitId = useGalleryUiStore(
-    (state) => state.setActiveExhibitId,
-  )
-  const stopOpticalTour = useGalleryUiStore(
-    (state) => state.stopOpticalTour,
-  )
+  const modalOpen = useGalleryUiStore((state) => state.activeExhibitId !== null)
+  const setActiveCaseStudyId = useGalleryUiStore((state) => state.setActiveCaseStudyId)
+  const setActiveExhibitId = useGalleryUiStore((state) => state.setActiveExhibitId)
+  const stopOpticalTour = useGalleryUiStore((state) => state.stopOpticalTour)
   const triggerHologramGlitch = useExhibitParamsStore(
     (state) => state.triggerHologramGlitch,
   )
   const tourClimaxExhibitId = useGalleryUiStore(
     (state) => state.opticalTourClimaxExhibitId,
   )
-  const tourClimaxPulse = useGalleryUiStore(
-    (state) => state.opticalTourClimaxPulse,
-  )
+  const tourClimaxPulse = useGalleryUiStore((state) => state.opticalTourClimaxPulse)
   const playSound = useInterfaceSound()
   const exhibitCopy = t.gallery.exhibits[exhibit.id]
   const layoutClass = PEDESTAL_LAYOUTS[index] ?? PEDESTAL_LAYOUTS[7]
   const previewActive = inView && !modalOpen
-  const climaxActive =
-    tourCurrent && tourClimaxExhibitId === exhibit.id
+  const climaxActive = tourCurrent && tourClimaxExhibitId === exhibit.id
   const featuredParameters = useMemo(
     () =>
       exhibit.controls.slice(0, 3).map((control) => ({
@@ -112,21 +95,15 @@ export function ExhibitPedestal({
     [exhibit.controls, exhibit.params],
   )
 
-  const updatePointer = (
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) => {
+  const updatePointer = (event: ReactPointerEvent<HTMLDivElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect()
     const u = clamp(
-      ((event.clientX - bounds.left) / Math.max(1, bounds.width)) *
-        2 -
-        1,
+      ((event.clientX - bounds.left) / Math.max(1, bounds.width)) * 2 - 1,
       -1,
       1,
     )
     const v = clamp(
-      1 -
-        ((event.clientY - bounds.top) / Math.max(1, bounds.height)) *
-          2,
+      1 - ((event.clientY - bounds.top) / Math.max(1, bounds.height)) * 2,
       -1,
       1,
     )
@@ -144,9 +121,7 @@ export function ExhibitPedestal({
 
   const openDarkroom = () => {
     if (graphicsRuntime.disabled) {
-      document
-        .getElementById('graphics-runtime-fallback')
-        ?.focus()
+      document.getElementById('graphics-runtime-fallback')?.focus()
       return
     }
     playSound('navigate')
@@ -161,11 +136,9 @@ export function ExhibitPedestal({
       data-exhibit-index={index}
       data-tour-current={tourCurrent ? 'true' : 'false'}
       data-gallery-in-view={inView ? 'true' : 'false'}
-      data-gallery-preview-active={
-        previewActive ? 'true' : 'false'
-      }
+      data-gallery-preview-active={previewActive ? 'true' : 'false'}
       className={cn(
-        'gallery-pedestal group relative flex h-[500px] min-w-0 flex-col overflow-hidden border border-white/[0.09] bg-[#05090d]/88 md:h-[520px]',
+        'gallery-pedestal group relative flex h-[548px] min-w-0 flex-col overflow-hidden border border-white/[0.09] bg-[#05090d]/88 md:h-[568px]',
         layoutClass,
         tourCurrent && 'gallery-pedestal-tour',
       )}
@@ -181,7 +154,7 @@ export function ExhibitPedestal({
 
       <header className="relative z-10 flex h-[104px] shrink-0 items-start justify-between gap-3 px-4 pb-2 pt-4 sm:px-5">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] leading-4 text-[var(--text-secondary)]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px] leading-4 text-[var(--text-secondary)]">
             <span className="text-[var(--vfx-secondary)]">
               E-{String(index + 1).padStart(2, '0')}
             </span>
@@ -190,16 +163,22 @@ export function ExhibitPedestal({
             <span className="text-white/16">/</span>
             <span>{exhibitCopy.algorithmTag}</span>
           </div>
-          <h3 className="mt-2 truncate text-lg text-frost sm:text-xl">
+          <motion.h3
+            layoutId={`exhibit-title-${exhibit.id}`}
+            className="mt-2 text-lg leading-snug text-frost sm:text-xl"
+          >
             {exhibitCopy.name}
-          </h3>
-          <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--text-tertiary)]">
+          </motion.h3>
+          <p className="mt-0.5 truncate font-mono text-[12px] text-[var(--text-tertiary)]">
             {exhibitCopy.designation}
           </p>
         </div>
-        <span className="grid size-7 shrink-0 place-items-center border border-white/10 text-mist/42">
+        <motion.span
+          layoutId={`exhibit-symbol-${exhibit.id}`}
+          className="grid size-8 shrink-0 place-items-center border border-white/10 text-mist"
+        >
           <ScanLine size={12} strokeWidth={1.6} />
-        </span>
+        </motion.span>
       </header>
 
       <div
@@ -214,8 +193,7 @@ export function ExhibitPedestal({
         onClick={(event) => {
           if (
             exhibit.id !== 'laser-scan-hologram' ||
-            (event.target instanceof HTMLElement &&
-              event.target.closest('button, input'))
+            (event.target instanceof HTMLElement && event.target.closest('button, input'))
           ) {
             return
           }
@@ -224,12 +202,7 @@ export function ExhibitPedestal({
         }}
       >
         <Suspense
-          fallback={
-            <span
-              aria-hidden="true"
-              className="exhibit-preview-fallback"
-            />
-          }
+          fallback={<span aria-hidden="true" className="exhibit-preview-fallback" />}
         >
           <ExhibitPreviewLoop
             exhibitId={exhibit.id}
@@ -248,22 +221,18 @@ export function ExhibitPedestal({
           aria-hidden="true"
           className="gallery-stage-grid pointer-events-none absolute inset-0"
         />
-        <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 bg-black/55 px-1.5 py-0.5 font-mono text-[11px] text-[var(--vfx-secondary)]">
+        <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 bg-black/55 px-1.5 py-0.5 font-mono text-[12px] text-[var(--vfx-secondary)]">
           <Crosshair size={8} strokeWidth={1.5} />
           {t.gallery.pedestal.previewField}
         </div>
-        <div className="pointer-events-none absolute bottom-2 left-2.5 bg-black/55 px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+        <div className="pointer-events-none absolute bottom-2 left-2.5 bg-black/55 px-1.5 py-0.5 font-mono text-[12px] text-[var(--text-secondary)]">
           {t.gallery.pedestal.previewHint}
         </div>
-        <div className="pointer-events-none absolute bottom-2 right-2.5 bg-black/55 px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+        <div className="pointer-events-none absolute bottom-2 right-2.5 bg-black/55 px-1.5 py-0.5 font-mono text-[12px] text-[var(--text-secondary)]">
           {t.gallery.pedestal.wavelengthLive}
         </div>
-        {exhibit.id === 'prism-caustics' ? (
-          <PrismShapeSelector />
-        ) : null}
-        {exhibit.id === 'laser-scan-hologram' ? (
-          <HologramModelSelector />
-        ) : null}
+        {exhibit.id === 'prism-caustics' ? <PrismShapeSelector /> : null}
+        {exhibit.id === 'laser-scan-hologram' ? <HologramModelSelector /> : null}
         {exhibit.id === 'plasma-reactor' ? (
           <div className="absolute right-2.5 top-2.5 z-20">
             <ReactorOverdriveButton variant="stage" />
@@ -302,7 +271,7 @@ export function ExhibitPedestal({
             data-particle-quick-controls
             className="mt-3 flex min-h-[41px] items-center justify-between gap-3 border-y border-white/[0.06] py-1.5"
           >
-            <span className="min-w-0 font-mono text-[11px] leading-4 text-[var(--text-secondary)]">
+            <span className="min-w-0 font-mono text-[12px] leading-4 text-[var(--text-secondary)]">
               {t.gallery.particleManifolds.label}
             </span>
             <ParticleMorphSelector variant="quick" />
@@ -317,12 +286,10 @@ export function ExhibitPedestal({
               )
               return (
                 <div key={parameter.key} className="min-w-0">
-                  <div className="flex items-center justify-between gap-1 font-mono text-[11px] text-[var(--text-secondary)]">
+                  <div className="flex items-center justify-between gap-1 font-mono text-[12px] text-[var(--text-secondary)]">
                     <span className="truncate">{parameter.symbol}</span>
                     <span className="text-[var(--text-primary)]">
-                      {parameter.value.toFixed(
-                        parameter.step < 1 ? 2 : 0,
-                      )}
+                      {parameter.value.toFixed(parameter.step < 1 ? 2 : 0)}
                     </span>
                   </div>
                   <span className="mt-1.5 block h-px bg-white/8">
@@ -339,27 +306,44 @@ export function ExhibitPedestal({
 
         <button
           type="button"
+          data-open-case-study={exhibit.id}
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true })
+            stopOpticalTour()
+            setActiveCaseStudyId(exhibit.id)
+          }}
+          className="mt-3 flex min-h-11 w-full items-center justify-between border border-white/15 px-3 text-xs text-frost hover:border-signal/50"
+        >
+          {t.gallery.caseStudy.eyebrow}
+          <ArrowUpRight size={14} />
+        </button>
+        <button
+          type="button"
           data-enter-darkroom={exhibit.id}
+          onPointerEnter={() => {
+            if (!graphicsRuntime.disabled) preloadExhibit(exhibit.id)
+          }}
+          onFocus={() => {
+            if (!graphicsRuntime.disabled) preloadExhibit(exhibit.id)
+          }}
           aria-disabled={graphicsRuntime.disabled}
           aria-describedby={
-            graphicsRuntime.disabled
-              ? 'graphics-runtime-fallback'
-              : undefined
+            graphicsRuntime.disabled ? 'graphics-runtime-fallback' : undefined
           }
           aria-label={`${t.gallery.pedestal.enter}${
             t.gallery.pedestal.enterCompact
-          }: ${formatTranslation(
-            t.gallery.pedestal.enterAria,
-            { exhibit: exhibitCopy.name },
-          )}`}
+          }: ${formatTranslation(t.gallery.pedestal.enterAria, {
+            exhibit: exhibitCopy.name,
+          })}`}
           title={
-            graphicsRuntime.disabled
-              ? t.graphicsRuntime.darkroomUnavailable
-              : undefined
+            graphicsRuntime.disabled ? t.graphicsRuntime.darkroomUnavailable : undefined
           }
-          onClick={openDarkroom}
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true })
+            openDarkroom()
+          }}
           className={cn(
-            'mt-3 flex h-10 w-full items-center justify-between border border-white/10 bg-white/[0.018] px-3 font-mono text-[11px] text-[var(--text-secondary)] transition-colors',
+            'mt-3 flex min-h-11 w-full items-center justify-between border border-white/10 bg-white/[0.018] px-3 font-mono text-[12px] text-[var(--text-secondary)] transition-colors',
             graphicsRuntime.disabled
               ? 'cursor-not-allowed opacity-45'
               : 'hover:border-[var(--vfx-secondary)]/40 hover:bg-[var(--vfx-secondary)]/[0.055] hover:text-frost',

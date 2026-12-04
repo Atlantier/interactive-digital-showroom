@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta
       name="description"
-      content="NODE/01 is a personal digital showroom for realtime graphics, interaction design, and emerging media experiments."
+      content="__SHOWROOM_DESCRIPTION__"
     />
     <meta name="author" content="NODE/01" />
     <meta name="robots" content="index, follow" />
@@ -21,14 +21,15 @@
       property="og:type"
       content="website"
     />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:site_name" content="NODE/01" />
     <meta
       property="og:title"
-      content="NODE/01 | Personal Digital Showroom"
+      content="__SHOWROOM_TITLE__"
     />
     <meta
       property="og:description"
-      content="Realtime graphics, interaction design, and emerging media experiments inside an explorable digital showroom."
+      content="__SHOWROOM_DESCRIPTION__"
     />
     <meta
       property="og:url"
@@ -48,11 +49,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="NODE/01 | Personal Digital Showroom"
+      content="__SHOWROOM_TITLE__"
     />
     <meta
       name="twitter:description"
-      content="Realtime graphics, interaction design, and emerging media experiments inside an explorable digital showroom."
+      content="__SHOWROOM_DESCRIPTION__"
     />
     <meta
       name="twitter:image"
@@ -63,10 +64,24 @@
       type="image/svg+xml"
       href="%BASE_URL%favicon.svg"
     />
-    <title>NODE/01 | Personal Digital Showroom</title>
+    <title>__SHOWROOM_TITLE__</title>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main class="mx-auto max-w-3xl px-5 py-16 text-frost">
+        <h1 class="text-3xl font-semibold">NODE/01 · Personal Digital Showroom</h1>
+        <p class="mt-4">__SHOWROOM_DESCRIPTION__</p>
+        <p class="mt-3">Enable JavaScript to enter the interactive exhibits.</p>
+        <p class="mt-4" lang="zh-CN">
+          NODE/01 是一座以实时图形、交互设计与新媒体实验为主题的个人数字展厅。启用 JavaScript 即可进入互动展品。
+        </p>
+        <p class="mt-6 flex flex-wrap gap-x-4 gap-y-2">
+          <a class="underline" href="mailto:__SHOWROOM_CONTACT_EMAIL__">Email / 邮箱</a>
+          <a class="underline" href="https://github.com/Atlantier/interactive-digital-showroom">Project repository / 项目仓库</a>
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

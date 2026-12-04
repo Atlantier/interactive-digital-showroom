@@ -29,7 +29,7 @@ export const VFX_PRESETS = [
 ] as const
 
 export type VfxPreset = (typeof VFX_PRESETS)[number]['id']
-export type VfxPresetConfig = (typeof VFX_PRESETS)[number]
+type VfxPresetConfig = (typeof VFX_PRESETS)[number]
 
 export function getVfxPreset(preset: VfxPreset): VfxPresetConfig {
   return (

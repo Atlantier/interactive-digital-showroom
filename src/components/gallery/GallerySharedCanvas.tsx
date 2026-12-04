@@ -1,6 +1,9 @@
+import { useGraphicsContextLoss } from '../../hooks/useGraphicsRuntime'
+import { GraphicsContextLifecycle } from '../canvas/GraphicsContextLifecycle'
+import { usePageVisibility } from '../../hooks/usePageVisibility'
 import { View } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
-import { useReducedMotion } from 'framer-motion'
+import { useReducedMotionPreference } from '../../hooks/useReducedMotionPreference'
 import { useEffect } from 'react'
 import * as THREE from 'three'
 import {
@@ -17,14 +20,18 @@ export function GallerySharedCanvas() {
   const activeExhibitId = useGalleryUiStore(
     (state) => state.activeExhibitId,
   )
+  const sceneVisible = useGalleryUiStore((state) => state.darkroomSceneVisible)
+  const readyExhibitId = useGalleryUiStore((state) => state.darkroomReadyExhibitId)
   const timeScale = useExhibitParamsStore(
     (state) => state.timeScale,
   )
-  const reducedMotion = Boolean(useReducedMotion())
+  const reducedMotion = useReducedMotionPreference()
   const effectiveTimeScale = getEffectiveGalleryTimeScale(timeScale)
+  const contextLost = useGraphicsContextLoss('darkroom') > 0
+  const pageVisible = usePageVisibility()
   const stageMounted = activeExhibitId !== null
-  const frameloop = stageMounted ? 'always' : 'never'
-  const frameloopMode = stageMounted ? 'always' : 'unmounted'
+  const frameloop = stageMounted && sceneVisible && pageVisible && !contextLost ? 'always' : 'never'
+  const frameloopMode = stageMounted ? frameloop === 'always' ? 'always' : 'paused' : 'unmounted'
   const galleryDpr: number | [number, number] =
     performanceTier === 'high' && !reducedMotion
       ? [1, 1.5]
@@ -50,6 +57,7 @@ export function GallerySharedCanvas() {
       }
       data-gallery-view-count={stageMounted ? '1' : '0'}
       data-gallery-frameloop={frameloopMode}
+      data-exhibit-frame-ready={activeExhibitId && readyExhibitId === activeExhibitId ? readyExhibitId : undefined}
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
       data-gallery-effective-timescale-value={effectiveTimeScale.toFixed(
         2,
@@ -88,6 +96,7 @@ export function GallerySharedCanvas() {
             gl.setClearColor(0x000000, 0)
           }}
         >
+          <GraphicsContextLifecycle active={sceneVisible && pageVisible && !contextLost} owner="darkroom" />
           <View.Port />
         </Canvas>
       ) : null}

@@ -1,3 +1,5 @@
+import { isComposingKey } from '../../utils/recovery'
+import { notifyUser } from '../../utils/notifications'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowDown,
@@ -35,10 +37,11 @@ import {
   type SectionId,
 } from '../../data/sections'
 import { VFX_PRESETS } from '../../data/vfxPresets'
+import { SHOWROOM_CONTACT_EMAIL } from '../../data/siteMetadata'
 import { useBackgroundInert } from '../../hooks/useBackgroundInert'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { useInterfaceSound } from '../../hooks/useInterfaceSound'
-import { useModalLayer } from '../../hooks/useModalLayer'
+import { hasHigherModalLayer, MODAL_LEVEL, useModalLayer } from '../../hooks/useModalLayer'
 import { useScrollLock } from '../../hooks/useScrollLock'
 import {
   formatTranslation,
@@ -71,7 +74,6 @@ interface PaletteCommand {
   run: () => void | Promise<void>
 }
 
-const EMAIL = 'hello@node01.design'
 const GROUP_ORDER: readonly CommandGroup[] = [
   'showcase',
   'sections',
@@ -152,7 +154,7 @@ function downloadResumeJson(
     profile: {
       name: 'NODE/01',
       role: resume.role,
-      email: EMAIL,
+      email: SHOWROOM_CONTACT_EMAIL,
       location: resume.location,
     },
     capabilities: resume.capabilities,
@@ -203,12 +205,11 @@ export function CommandPalette() {
   const reducedMotion = useReducedMotion()
   const dialogRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const noticeTimerRef = useRef(0)
+  const executingRef = useRef(false)
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [activeIndex, setActiveIndex] = useState(0)
-  const [notice, setNotice] = useState<string | null>(null)
-  const isTopLayer = useModalLayer(open)
+  const isTopLayer = useModalLayer(open, MODAL_LEVEL.command)
   useFocusTrap(dialogRef, open, {
     enabled: isTopLayer,
     initialFocusRef: inputRef,
@@ -216,14 +217,7 @@ export function CommandPalette() {
   useScrollLock(open, lenis)
   useBackgroundInert(open)
 
-  const showNotice = useCallback((message: string) => {
-    window.clearTimeout(noticeTimerRef.current)
-    setNotice(message)
-    noticeTimerRef.current = window.setTimeout(
-      () => setNotice(null),
-      2_600,
-    )
-  }, [])
+  const showNotice = useCallback((message: string) => { notifyUser(message) }, [])
 
   const navigateToSectionCommand = useCallback(
     (id: SectionId) => {
@@ -342,10 +336,10 @@ export function CommandPalette() {
         id: 'copy-email',
         group: 'tools',
         title: t.command.titles.copyEmail,
-        subtitle: EMAIL,
-        keywords: ['copy', 'email', 'mail', 'contact', EMAIL],
+        subtitle: SHOWROOM_CONTACT_EMAIL,
+        keywords: ['copy', 'email', 'mail', 'contact', SHOWROOM_CONTACT_EMAIL],
         icon: Copy,
-        run: () => copyText(EMAIL),
+        run: () => copyText(SHOWROOM_CONTACT_EMAIL),
       },
       {
         id: 'download-resume',
@@ -363,6 +357,7 @@ export function CommandPalette() {
     gravityMode,
     navigateToSectionCommand,
     opticalTourActive,
+    reducedMotion,
     setAccentTheme,
     setVfxPreset,
     setGravityMode,
@@ -404,9 +399,11 @@ export function CommandPalette() {
 
   const executeCommand = useCallback(
     (command: PaletteCommand) => {
+      if (executingRef.current) return
+      executingRef.current = true
       playSound('navigate')
       setOpen(false)
-      void Promise.resolve(command.run())
+      void Promise.resolve().then(() => command.run())
         .then(() => {
           if (command.id.startsWith('copy-')) {
             showNotice(t.command.toasts.copied)
@@ -420,18 +417,21 @@ export function CommandPalette() {
             showNotice(t.command.toasts.accentChanged)
           }
         })
-        .catch(() => showNotice(t.command.toasts.failed))
+        .catch(() => notifyUser(t.command.toasts.failed, 'error'))
+        .finally(() => { executingRef.current = false })
     },
     [playSound, setOpen, showNotice, t],
   )
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
+      if (isComposingKey(event) || event.repeat) return
       const isCommandK =
         (event.metaKey || event.ctrlKey) &&
         event.key.toLocaleLowerCase() === 'k'
       if (!isCommandK) return
       event.preventDefault()
+      if (hasHigherModalLayer(MODAL_LEVEL.command)) return
       useAppStore.getState().toggleCommandPalette()
     }
 
@@ -449,7 +449,7 @@ export function CommandPalette() {
   useEffect(() => {
     if (!open || !isTopLayer) return
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isComposingKey(event)) {
         event.preventDefault()
         setOpen(false)
       }
@@ -464,10 +464,10 @@ export function CommandPalette() {
     )
   }, [filteredCommands.length])
 
-  useEffect(
-    () => () => window.clearTimeout(noticeTimerRef.current),
-    [],
-  )
+  useEffect(() => {
+    if (!open) return
+    dialogRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [activeIndex, open])
 
   const moveSelection = (direction: 1 | -1) => {
     if (filteredCommands.length === 0) return
@@ -481,6 +481,7 @@ export function CommandPalette() {
   const handlePaletteKeyDown = (
     event: ReactKeyboardEvent<HTMLDivElement>,
   ) => {
+    if (isComposingKey(event.nativeEvent)) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       moveSelection(1)
@@ -519,9 +520,10 @@ export function CommandPalette() {
               inert={!isTopLayer ? true : undefined}
               initial={reducedMotion ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              exit={{ opacity: 0, pointerEvents: 'none' }}
               transition={{ duration: 0.16 }}
-              className="fixed inset-0 z-[170] flex items-start justify-center bg-black/68 px-3 pt-[78px] backdrop-blur-[10px] sm:px-5 sm:pt-[12vh]"
+              style={{ zIndex: MODAL_LEVEL.command }}
+              className="showroom-viewport-overlay command-viewport flex items-start justify-center bg-black/68 px-3 backdrop-blur-[10px] sm:px-5"
               onPointerDown={(event) => {
                 if (event.target === event.currentTarget) setOpen(false)
               }}
@@ -532,6 +534,7 @@ export function CommandPalette() {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="command-palette-title"
+                tabIndex={-1}
                 initial={
                   reducedMotion
                     ? false
@@ -540,7 +543,7 @@ export function CommandPalette() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.988 }}
                 transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="command-palette relative w-full max-w-[700px] overflow-hidden rounded-md border border-signal/22 bg-[#05080d]/96 shadow-[0_35px_120px_rgba(0,0,0,0.72),0_0_0_1px_rgba(255,255,255,0.025),inset_0_1px_0_rgba(255,255,255,0.04)]"
+                className="command-palette relative flex max-h-full w-full max-w-[700px] flex-col overflow-hidden rounded-md border border-signal/22 bg-[#05080d]/96 shadow-[0_35px_120px_rgba(0,0,0,0.72),0_0_0_1px_rgba(255,255,255,0.025),inset_0_1px_0_rgba(255,255,255,0.04)]"
               >
                 <div
                   aria-hidden="true"
@@ -554,7 +557,7 @@ export function CommandPalette() {
                   {t.command.dialogTitle}
                 </h2>
 
-                <div className="relative flex h-[64px] items-center gap-3 border-b border-white/[0.08] px-4 sm:px-5">
+                <div className="relative flex h-16 shrink-0 items-center gap-3 border-b border-white/[0.08] px-4 sm:px-5">
                   <Search
                     size={18}
                     strokeWidth={1.6}
@@ -589,13 +592,13 @@ export function CommandPalette() {
                     aria-label={t.command.close}
                     title={t.command.close}
                     onClick={() => setOpen(false)}
-                    className="grid size-8 shrink-0 place-items-center border border-white/10 text-mist/55 transition-colors hover:border-white/25 hover:text-frost"
+                    className="grid size-11 shrink-0 place-items-center border border-white/10 text-mist/55 transition-colors hover:border-white/25 hover:text-frost"
                   >
                     <X size={14} strokeWidth={1.7} />
                   </button>
                 </div>
 
-                <div className="relative flex items-center justify-between border-b border-white/[0.055] px-4 py-2 font-mono text-[8px] text-mist/38 sm:px-5">
+                <div className="command-count relative flex shrink-0 items-center justify-between border-b border-white/[0.055] px-4 py-2 font-mono text-[12px] text-[var(--text-secondary)] sm:px-5">
                   <span>
                     {formatTranslation(t.command.actionCount, {
                       count: filteredCommands.length,
@@ -611,7 +614,8 @@ export function CommandPalette() {
                   id="command-palette-results"
                   role="listbox"
                   aria-label={t.command.resultsAria}
-                  className="terminal-scrollbar relative max-h-[min(56svh,470px)] overflow-y-auto overscroll-contain p-2 sm:p-2.5"
+                  data-lenis-prevent
+                  className="terminal-scrollbar relative min-h-0 max-h-[min(56dvh,470px)] overflow-y-auto overscroll-contain p-2 sm:p-2.5"
                 >
                   {groupedCommands.length > 0 ? (
                     groupedCommands.map(({ groupName, entries }) => (
@@ -624,7 +628,7 @@ export function CommandPalette() {
                         <h2
                           id={`command-group-${groupName}`}
                           aria-hidden="true"
-                          className="px-2 pb-1.5 pt-1 font-mono text-[8px] text-mist/34"
+                          className="px-2 pb-1.5 pt-1 font-mono text-[12px] text-[var(--text-secondary)]"
                         >
                           {t.command.groups[groupName]}
                         </h2>
@@ -684,12 +688,12 @@ export function CommandPalette() {
                                       />
                                     ) : null}
                                   </span>
-                                  <span className="mt-0.5 block truncate font-mono text-[8px] text-mist/35">
+                                  <span className="mt-0.5 block truncate font-mono text-[12px] text-[var(--text-secondary)]">
                                     {command.subtitle}
                                   </span>
                                 </span>
                                 {command.active ? (
-                                  <span className="flex shrink-0 items-center gap-1 font-mono text-[8px] text-signal/75">
+                                  <span className="flex shrink-0 items-center gap-1 font-mono text-[12px] text-signal/75">
                                     <Check size={10} strokeWidth={2} />
                                     <span className="hidden sm:inline">
                                       {t.command.current}
@@ -724,7 +728,7 @@ export function CommandPalette() {
                         <p className="mt-3 text-sm text-mist/60">
                           {t.command.noResults}
                         </p>
-                        <p className="mt-1 font-mono text-[8px] text-mist/30">
+                        <p className="mt-1 font-mono text-[12px] text-mist/30">
                           {t.command.noResultsHint}
                         </p>
                       </div>
@@ -732,7 +736,7 @@ export function CommandPalette() {
                   )}
                 </div>
 
-                <footer className="relative flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-black/20 px-4 py-2.5 font-mono text-[8px] text-mist/35 sm:px-5">
+                <footer className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-black/20 px-4 py-2.5 font-mono text-[12px] text-[var(--text-secondary)] sm:px-5">
                   <span className="flex items-center gap-3">
                     <span className="flex items-center gap-1">
                       <kbd className="command-key">
@@ -763,22 +767,6 @@ export function CommandPalette() {
         document.body,
       )}
 
-      <AnimatePresence>
-        {notice ? (
-          <motion.div
-            data-command-feedback
-            role="status"
-            aria-live="polite"
-            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 6 }}
-            className="fixed bottom-5 left-1/2 z-[180] flex -translate-x-1/2 items-center gap-2 border border-signal/24 bg-[#05090f]/94 px-3.5 py-2.5 font-mono text-[9px] text-frost/80 shadow-[0_16px_48px_rgba(0,0,0,0.55)] backdrop-blur-xl"
-          >
-            <span className="size-1.5 bg-signal shadow-[0_0_10px_var(--color-signal)]" />
-            {notice}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
     </>
   )
 }

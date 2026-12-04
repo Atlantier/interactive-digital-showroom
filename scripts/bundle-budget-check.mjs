@@ -1,85 +1,98 @@
-import {
-  readFileSync,
-  readdirSync,
-  statSync,
-} from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
-const distDir = 'dist'
-const assetsDir = join(distDir, 'assets')
-const html = readFileSync(join(distDir, 'index.html'), 'utf8')
+const distDir = process.argv[2] ?? 'dist'
+const budgets = { entry: 100, initial: 500, css: 35, fonts: 80 }
 
-function gzipKb(path) {
-  return gzipSync(readFileSync(path)).byteLength / 1024
+function readAsset(file) {
+  const contents = readFileSync(join(distDir, file))
+  if (contents.length === 0) throw new Error('Empty build asset ' + file)
+  return contents
 }
 
-function parseAssets(pattern) {
-  return [...html.matchAll(pattern)].map((match) => match[1])
+function gzipTotal(files) {
+  return [...files].reduce((total, file) => total + gzipSync(readAsset(file)).byteLength, 0) / 1024
 }
 
-const entryAssets = parseAssets(
-  /<script[^>]+src="\.\/assets\/([^"]+\.js)"/g,
-)
-const preloadAssets = parseAssets(
-  /<link[^>]+rel="modulepreload"[^>]+href="\.\/assets\/([^"]+\.js)"/g,
-)
-const styleAssets = parseAssets(
-  /<link[^>]+rel="stylesheet"[^>]+href="\.\/assets\/([^"]+\.css)"/g,
-)
+function getHtmlAssets(html, tag, kind, type, attribute) {
+  const assets = new Set()
+  for (const [markup] of html.matchAll(new RegExp('<' + tag + '\\b[^>]*>', 'gi'))) {
+    const attributes = Object.fromEntries(
+      [...markup.matchAll(/\s([\w-]+)\s*=\s*["']([^"']*)["']/g)]
+        .map(([, name, value]) => [name.toLowerCase(), value]),
+    )
+    if (attributes[kind] === type && attributes[attribute]) {
+      assets.add(new URL(attributes[attribute], 'https://showroom.invalid/').pathname)
+    }
+  }
+  return assets
+}
 
-const entryKb = entryAssets.reduce(
-  (total, asset) => total + gzipKb(join(assetsDir, asset)),
-  0,
-)
-const initialKb = [...new Set([...entryAssets, ...preloadAssets])].reduce(
-  (total, asset) => total + gzipKb(join(assetsDir, asset)),
-  0,
-)
-const cssKb = styleAssets.reduce(
-  (total, asset) => total + gzipKb(join(assetsDir, asset)),
-  0,
-)
-const fontKb = readdirSync(assetsDir)
-  .filter((asset) => /\.(woff2?|ttf|otf)$/i.test(asset))
-  .reduce(
-    (total, asset) =>
-      total + statSync(join(assetsDir, asset)).size / 1024,
-    0,
+function measureBuild() {
+  const manifest = JSON.parse(readAsset('.vite/manifest.json').toString('utf8'))
+  const html = readAsset('index.html').toString('utf8')
+  const entry = manifest['index.html']
+  if (!entry?.isEntry || !entry.file?.endsWith('.js')) {
+    throw new Error('Missing index.html JavaScript entry in Vite manifest')
+  }
+  const modules = getHtmlAssets(html, 'script', 'type', 'module', 'src')
+  if (![...modules].some((path) => path.endsWith('/' + entry.file))) {
+    throw new Error('index.html does not reference the manifest entry ' + entry.file)
+  }
+
+  const visited = new Set()
+  const initial = new Set()
+  const css = new Set()
+  const assets = new Set()
+  const pending = ['index.html']
+  for (const id of pending) {
+    if (visited.has(id)) continue
+    visited.add(id)
+    const chunk = manifest[id]
+    if (!chunk?.file?.endsWith('.js')) {
+      throw new Error('Missing static JavaScript chunk in Vite manifest: ' + id)
+    }
+    initial.add(chunk.file)
+    for (const file of chunk.css ?? []) css.add(file)
+    for (const file of chunk.assets ?? []) assets.add(file)
+    pending.push(...(chunk.imports ?? []))
+  }
+  const stylesheets = getHtmlAssets(html, 'link', 'rel', 'stylesheet', 'href')
+  if (css.size === 0 || stylesheets.size === 0) {
+    throw new Error('Missing initial stylesheet')
+  }
+  for (const file of css) {
+    if (![...stylesheets].some((path) => path.endsWith('/' + file))) {
+      throw new Error('index.html does not reference the manifest stylesheet ' + file)
+    }
+  }
+  for (const file of assets) readAsset(file)
+
+  const fonts = readdirSync(join(distDir, 'assets'), { recursive: true, withFileTypes: true })
+    .filter((item) => item.isFile() && /\.(woff2?|ttf|otf)$/i.test(item.name))
+    .reduce((total, item) => total + statSync(join(item.parentPath, item.name)).size, 0) / 1024
+
+  return { entry: gzipTotal([entry.file]), initial: gzipTotal(initial), css: gzipTotal(css), fonts }
+}
+
+try {
+  const { entry, initial, css, fonts } = measureBuild()
+  console.log(
+    [
+      'Entry JS: ' + entry.toFixed(1) + ' KB gzip',
+      'Initial JS: ' + initial.toFixed(1) + ' KB gzip',
+      'CSS: ' + css.toFixed(1) + ' KB gzip',
+      'Fonts: ' + fonts.toFixed(1) + ' KB',
+    ].join(' | '),
   )
 
-const budgets = {
-  entry: 100,
-  initial: 500,
-  css: 35,
-  fonts: 80,
-}
-const measurements = {
-  entry: entryKb,
-  initial: initialKb,
-  css: cssKb,
-  fonts: fontKb,
-}
-const violations = Object.entries(budgets).filter(
-  ([key, budget]) => measurements[key] > budget,
-)
-
-console.log(
-  [
-    `Entry JS: ${entryKb.toFixed(1)} KB gzip`,
-    `Initial JS: ${initialKb.toFixed(1)} KB gzip`,
-    `CSS: ${cssKb.toFixed(1)} KB gzip`,
-    `Fonts: ${fontKb.toFixed(1)} KB`,
-  ].join(' | '),
-)
-
-if (violations.length > 0) {
-  for (const [key, budget] of violations) {
-    console.error(
-      `Bundle budget exceeded: ${key} ${measurements[key].toFixed(
-        1,
-      )} KB > ${budget} KB`,
-    )
+  for (const [key, size] of Object.entries({ entry, initial, css, fonts })) {
+    if (size <= budgets[key]) continue
+    console.error('Bundle budget exceeded: ' + key + ' ' + size.toFixed(1) + ' KB > ' + budgets[key] + ' KB')
+    process.exitCode = 1
   }
-  process.exit(1)
+} catch (error) {
+  console.error('Cannot verify bundle budget: ' + error.message)
+  process.exitCode = 1
 }

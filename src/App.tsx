@@ -1,10 +1,11 @@
-import {
-  ArrowDown,
-  ArrowUpRight,
-  Code2,
-  Mail,
-} from 'lucide-react'
-import { motion, useReducedMotion } from 'framer-motion'
+import { stopAudioPlayback } from './utils/audioPlayback'
+import { NotificationHost } from './components/ui/NotificationHost'
+import { OverlayDialog } from './components/ui/OverlayDialog'
+import { SectionErrorBoundary } from './components/layout/SectionErrorBoundary'
+import { useAudioLifecycle } from './hooks/useAudioLifecycle'
+import { useGalleryStore } from './store/useGalleryStore'
+import { ArrowDown, ArrowUpRight, Code2, Mail } from 'lucide-react'
+import { LayoutGroup, motion, useReducedMotion } from 'framer-motion'
 import {
   lazy,
   Suspense,
@@ -25,23 +26,29 @@ import { SectionHistoryController } from './components/layout/SectionHistoryCont
 import { VfxPresetSweep } from './components/layout/VfxPresetSweep'
 import { DeferredSection } from './components/layout/DeferredSection'
 import { OpticalTourDirector } from './components/gallery/OpticalTourDirector'
-import {
-  SmoothScroll,
-  useSmoothScroll,
-} from './components/layout/SmoothScroll'
+import { SmoothScroll, useSmoothScroll } from './components/layout/SmoothScroll'
 import { SceneCanvas } from './components/canvas/SceneCanvas'
 import { LocalizedTextRoot } from './components/ui/LocalizedText'
 import { SHOWROOM_SECTIONS, type SectionId } from './data/sections'
+import { SHOWROOM_CONTACT_EMAIL } from './data/siteMetadata'
 import { getAccentTheme } from './data/preferences'
 import { getVfxPreset } from './data/vfxPresets'
 import { useInterfaceSound } from './hooks/useInterfaceSound'
 import { useGraphicsRuntime } from './hooks/useGraphicsRuntime'
+import { MODAL_LEVEL } from './hooks/useModalLayer'
 import { usePerformanceTelemetry } from './hooks/usePerformanceTelemetry'
+import { useVisibleViewport } from './hooks/useVisibleViewport'
 import { useI18n } from './i18n/useI18n'
 import { useGalleryUiStore } from './store/gallery/hooks'
 import { useAppStore } from './store/useAppStore'
 import { navigateToSection } from './utils/sectionNavigation'
 import { soundEngine } from './utils/soundEngine'
+
+const CaseStudyDialog = lazy(() =>
+  import('./components/gallery/CaseStudyDialog').then((module) => ({
+    default: module.CaseStudyDialog,
+  })),
+)
 
 const BentoGrid = lazy(() =>
   import('./components/bento/BentoGrid').then((module) => ({
@@ -50,11 +57,9 @@ const BentoGrid = lazy(() =>
 )
 
 const DarkroomInspectorModal = lazy(() =>
-  import('./components/gallery/DarkroomInspectorModal').then(
-    (module) => ({
-      default: module.DarkroomInspectorModal,
-    }),
-  ),
+  import('./components/gallery/DarkroomInspectorModal').then((module) => ({
+    default: module.DarkroomInspectorModal,
+  })),
 )
 
 const GallerySection = lazy(() =>
@@ -64,19 +69,15 @@ const GallerySection = lazy(() =>
 )
 
 const GallerySharedCanvas = lazy(() =>
-  import('./components/gallery/GallerySharedCanvas').then(
-    (module) => ({
-      default: module.GallerySharedCanvas,
-    }),
-  ),
+  import('./components/gallery/GallerySharedCanvas').then((module) => ({
+    default: module.GallerySharedCanvas,
+  })),
 )
 
 const ScrollArchitecture3D = lazy(() =>
-  import('./components/canvas/ScrollArchitecture3D').then(
-    (module) => ({
-      default: module.ScrollArchitecture3D,
-    }),
-  ),
+  import('./components/canvas/ScrollArchitecture3D').then((module) => ({
+    default: module.ScrollArchitecture3D,
+  })),
 )
 
 const VerletLanyard = lazy(() =>
@@ -139,11 +140,7 @@ function ScrollLink({
   )
 }
 
-function Hero({
-  sectionRef,
-}: {
-  sectionRef: RefObject<HTMLElement | null>
-}) {
+function Hero({ sectionRef }: { sectionRef: RefObject<HTMLElement | null> }) {
   const reducedMotion = useReducedMotion()
   const { t } = useI18n()
 
@@ -156,6 +153,7 @@ function Hero({
       <div className="space-grid absolute inset-0 opacity-70" />
       <div className="scanline absolute inset-0 opacity-35" />
       <div className="relative mx-auto w-full max-w-[1600px] px-5 pb-12 pt-32 sm:px-8 sm:pb-16 md:px-12 lg:pb-20">
+        <GraphicsFallbackNotice />
         <motion.div
           data-hero-content
           initial={reducedMotion ? false : { opacity: 0, y: 24 }}
@@ -174,9 +172,7 @@ function Hero({
             <span className="text-white/15">/</span>
             <span>{t.hero.showroom}</span>
             <span className="text-white/15">/</span>
-            <span className="text-[var(--text-secondary)]">
-              {t.hero.observing}
-            </span>
+            <span className="text-[var(--text-secondary)]">{t.hero.observing}</span>
           </div>
 
           <h1 className="h-[197px] max-w-[800px] text-[50px] font-medium leading-[0.98] text-frost max-[359px]:h-[245px] sm:h-[213px] sm:text-7xl md:h-[377px] md:text-8xl lg:h-[284px] xl:h-[320px] xl:text-[108px]">
@@ -247,16 +243,11 @@ function Works() {
   const { t } = useI18n()
 
   return (
-    <section
-      id="works"
-      className="relative z-10 border-t border-white/[0.07] bg-void/96"
-    >
+    <section id="works" className="relative z-10 border-t border-white/[0.07] bg-void/96">
       <div className="mx-auto max-w-[1600px] px-5 py-20 sm:px-8 sm:py-28 md:px-12 lg:py-32">
         <div className="grid h-[322px] gap-10 border-b border-white/[0.08] pb-14 max-[359px]:h-[388px] sm:h-[292px] md:h-[347px] md:grid-cols-[1fr_1.25fr] md:items-end lg:h-[284px] xl:h-[284px] min-[1440px]:h-[221px]">
           <div>
-            <p className="mb-5 font-mono text-[11px] text-signal">
-              {t.works.eyebrow}
-            </p>
+            <p className="mb-5 font-mono text-[11px] text-signal">{t.works.eyebrow}</p>
             <h2 className="text-4xl font-medium leading-[1.05] text-frost sm:text-5xl md:text-6xl">
               {t.works.titleLineOne}
               <br />
@@ -309,13 +300,9 @@ function Archive() {
               key={capability.index}
               className="grid grid-cols-[36px_1fr] gap-4 border-t border-white/10 py-6 sm:grid-cols-[52px_1fr] sm:gap-6"
             >
-              <span className="font-mono text-[11px] text-amber">
-                {capability.index}
-              </span>
+              <span className="font-mono text-[11px] text-amber">{capability.index}</span>
               <div>
-                <h3 className="text-lg text-frost sm:text-xl">
-                  {capability.title}
-                </h3>
+                <h3 className="text-lg text-frost sm:text-xl">{capability.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-mist">
                   {capability.description}
                 </p>
@@ -343,9 +330,7 @@ function Contact() {
       <div className="mx-auto flex min-h-[78svh] max-w-[1600px] flex-col justify-between px-5 pb-8 pt-20 sm:px-8 sm:pb-10 sm:pt-28 md:px-12 lg:pt-36">
         <div className="grid min-w-0 gap-14 lg:grid-cols-[1fr_auto] lg:items-end">
           <div className="min-w-0">
-            <p className="mb-5 font-mono text-[11px] text-signal">
-              {t.contact.eyebrow}
-            </p>
+            <p className="mb-5 font-mono text-[11px] text-signal">{t.contact.eyebrow}</p>
             <h2 className="max-w-5xl text-5xl font-medium leading-[0.98] text-frost sm:text-7xl md:text-8xl xl:text-[112px]">
               {t.contact.titleLineOne}
               <br />
@@ -357,11 +342,11 @@ function Contact() {
           </div>
 
           <a
-            href="mailto:hello@node01.design"
+            href={`mailto:${SHOWROOM_CONTACT_EMAIL}`}
             className="group inline-flex h-12 max-w-full min-w-0 items-center gap-4 border border-amber/40 bg-amber/[0.055] px-4 text-sm text-frost transition-colors hover:border-amber hover:bg-amber/[0.1] sm:gap-10 sm:px-5"
           >
             <Mail size={15} className="text-amber" />
-            hello@node01.design
+            {SHOWROOM_CONTACT_EMAIL}
             <ArrowUpRight
               size={15}
               className="text-amber transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
@@ -392,6 +377,46 @@ function Contact() {
   )
 }
 
+function closeCaseStudy() {
+  useGalleryStore.getState().setActiveCaseStudyId(null)
+}
+
+function stopDarkroomTour() {
+  useGalleryStore.getState().stopOpticalTour()
+  stopAudioPlayback()
+}
+
+function closeDarkroom() {
+  stopDarkroomTour()
+  useGalleryStore.getState().setActiveExhibitId(null)
+}
+
+function PendingShowroomDialog({
+  kind,
+  exhibitId,
+}: {
+  kind: 'case' | 'darkroom'
+  exhibitId: string
+}) {
+  const { t } = useI18n()
+  const isCase = kind === 'case'
+  return (
+    <OverlayDialog
+      title={isCase ? t.gallery.caseStudy.loadingTitle : t.gallery.darkroom.loadingTitle}
+      titleId={`pending-${kind}-title`}
+      level={isCase ? MODAL_LEVEL.panel : MODAL_LEVEL.darkroom}
+      onClose={isCase ? closeCaseStudy : closeDarkroom}
+      getReturnFocus={() => document.querySelector<HTMLButtonElement>(
+        `[${isCase ? 'data-open-case-study' : 'data-enter-darkroom'}="${exhibitId}"]`,
+      )}
+    >
+      <p data-showroom-loading={kind} role="status" className="text-sm text-frost">
+        {t.common.loading}
+      </p>
+    </OverlayDialog>
+  )
+}
+
 function App() {
   const heroRef = useRef<HTMLElement>(null)
   const [galleryRuntimeReady, setGalleryRuntimeReady] = useState(false)
@@ -400,11 +425,12 @@ function App() {
   const setActiveSection = useAppStore((state) => state.setActiveSection)
   const accentTheme = useAppStore((state) => state.accentTheme)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
-  const activeExhibitId = useGalleryUiStore(
-    (state) => state.activeExhibitId,
-  )
+  const activeCaseStudyId = useGalleryUiStore((state) => state.activeCaseStudyId)
+  const activeExhibitId = useGalleryUiStore((state) => state.activeExhibitId)
 
   usePerformanceTelemetry()
+  useAudioLifecycle()
+  useVisibleViewport()
 
   useEffect(
     () => () => {
@@ -473,74 +499,93 @@ function App() {
   }, [setActiveSection])
 
   return (
-    <LocalizedTextRoot>
-      <SmoothScroll>
-        <SectionHistoryController />
-        {webglDisabled ? null : (
-          <SceneCanvas visibilityRef={heroRef} />
-        )}
-        <OpticalTourDirector />
-        <div className="film-grain pointer-events-none fixed inset-0 z-[5]" />
-        <VfxPresetSweep />
-        <Navbar />
-        <CommandPalette />
-        <GraphicsFallbackNotice />
-        <PerformanceQualityNotice />
-        <PerformanceTelemetryHud />
-        <WebGLContextRecoveryNotice />
-        <main className="relative z-10">
-          <Hero sectionRef={heroRef} />
-          <Works />
-          <DeferredSection
-            sectionId="gallery"
-            rootMargin="500px 0px"
-            minHeight="clamp(2600px, 360svh, 4600px)"
-            onReady={() => setGalleryRuntimeReady(true)}
-          >
-            <GallerySection sectionId={null} />
-          </DeferredSection>
-          <DeferredSection
-            sectionId="architecture"
-            rootMargin="600px 0px"
-            minHeight={webglDisabled ? '72svh' : '300svh'}
-          >
-            {webglDisabled ? (
-              <ArchitectureStaticFallback />
-            ) : (
-              <ScrollArchitecture3D sectionId={null} />
-            )}
-          </DeferredSection>
-          <DeferredSection
-            sectionId="sandbox"
-            rootMargin="600px 0px"
-            minHeight="clamp(980px, 125svh, 1320px)"
-          >
-            <VerletLanyard sectionId={null} />
-          </DeferredSection>
-          <DeferredSection
-            sectionId="kinetics"
-            rootMargin="600px 0px"
-            minHeight="clamp(1040px, 135svh, 1400px)"
-          >
-            <FabrikCreature sectionId={null} />
-          </DeferredSection>
-          <Archive />
-          <Contact />
-        </main>
-        {galleryRuntimeReady && !webglDisabled ? (
-          <>
-            <Suspense fallback={null}>
-              <GallerySharedCanvas />
-            </Suspense>
-            {activeExhibitId ? (
-              <Suspense fallback={null}>
-                <DarkroomInspectorModal />
+    <LayoutGroup id="showroom">
+      <LocalizedTextRoot>
+        <SmoothScroll>
+          <SectionHistoryController />
+          {webglDisabled ? null : (
+            <SectionErrorBoundary>
+              <SceneCanvas visibilityRef={heroRef} />
+            </SectionErrorBoundary>
+          )}
+          <OpticalTourDirector galleryReady={galleryRuntimeReady} />
+          <div className="film-grain pointer-events-none fixed inset-0 z-[5]" />
+          <VfxPresetSweep />
+          <Navbar />
+          <CommandPalette />
+          <NotificationHost />
+          {activeCaseStudyId ? (
+            <SectionErrorBoundary
+              resetKey={activeCaseStudyId}
+              onDismiss={closeCaseStudy}
+            >
+              <Suspense fallback={<PendingShowroomDialog kind="case" exhibitId={activeCaseStudyId} />}>
+                <CaseStudyDialog />
               </Suspense>
-            ) : null}
-          </>
-        ) : null}
-      </SmoothScroll>
-    </LocalizedTextRoot>
+            </SectionErrorBoundary>
+          ) : null}
+          <PerformanceQualityNotice />
+          <PerformanceTelemetryHud />
+          <WebGLContextRecoveryNotice />
+          <main className="relative z-10">
+            <Hero sectionRef={heroRef} />
+            <Works />
+            <DeferredSection
+              sectionId="gallery"
+              rootMargin="500px 0px"
+              minHeight="clamp(2600px, 360svh, 4600px)"
+              onReady={setGalleryRuntimeReady}
+              onError={stopDarkroomTour}
+            >
+              <GallerySection sectionId={null} />
+            </DeferredSection>
+            <DeferredSection
+              sectionId="architecture"
+              rootMargin="600px 0px"
+              minHeight={webglDisabled ? '72svh' : '300svh'}
+            >
+              {webglDisabled ? (
+                <ArchitectureStaticFallback />
+              ) : (
+                <ScrollArchitecture3D sectionId={null} />
+              )}
+            </DeferredSection>
+            <DeferredSection
+              sectionId="sandbox"
+              rootMargin="600px 0px"
+              minHeight="clamp(980px, 125svh, 1320px)"
+            >
+              <VerletLanyard sectionId={null} />
+            </DeferredSection>
+            <DeferredSection
+              sectionId="kinetics"
+              rootMargin="600px 0px"
+              minHeight="clamp(1040px, 135svh, 1400px)"
+            >
+              <FabrikCreature sectionId={null} />
+            </DeferredSection>
+            <Archive />
+            <Contact />
+          </main>
+          {galleryRuntimeReady && !webglDisabled ? (
+            <SectionErrorBoundary
+              onError={stopDarkroomTour}
+              resetKey={activeExhibitId}
+              onDismiss={closeDarkroom}
+            >
+              <Suspense fallback={
+                activeExhibitId
+                  ? <PendingShowroomDialog kind="darkroom" exhibitId={activeExhibitId} />
+                  : null
+              }>
+                <GallerySharedCanvas />
+                {activeExhibitId ? <DarkroomInspectorModal /> : null}
+              </Suspense>
+            </SectionErrorBoundary>
+          ) : null}
+        </SmoothScroll>
+      </LocalizedTextRoot>
+    </LayoutGroup>
   )
 }
 

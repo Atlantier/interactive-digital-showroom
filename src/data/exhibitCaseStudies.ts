@@ -1,11 +1,11 @@
 import type { GalleryExhibitId } from '../store/gallery/catalog'
 
-export interface CaseStudyMetric {
+interface CaseStudyMetric {
   value: string
   label: string
 }
 
-export interface CaseStudyLink {
+interface CaseStudyLink {
   label: string
   url: string
 }

@@ -12,7 +12,18 @@ import type {
 export const createGalleryUiSlice: GallerySliceCreator<
   GalleryUiSlice
 > = (set) => ({
+  darkroomSceneVisible: false,
+  setDarkroomSceneVisible: (darkroomSceneVisible) => set({ darkroomSceneVisible }),
+  darkroomReadyExhibitId: null,
+  setDarkroomExhibitReady: (id, ready) =>
+    set((state) => {
+      if (ready && state.activeExhibitId === id) return { darkroomReadyExhibitId: id }
+      if (!ready && state.darkroomReadyExhibitId === id) return { darkroomReadyExhibitId: null }
+      return state
+    }),
   activeExhibitId: null,
+  activeCaseStudyId: null,
+  setActiveCaseStudyId: (activeCaseStudyId) => set({ activeCaseStudyId }),
   isTourActive: false,
   opticalTourIndex: 0,
   opticalTourPaused: false,
@@ -29,46 +40,12 @@ export const createGalleryUiSlice: GallerySliceCreator<
         )
           ? activeExhibitId
           : null,
+      darkroomSceneVisible: activeExhibitId === null ? false : state.darkroomSceneVisible,
       cinemaCleanView:
         activeExhibitId === null
           ? false
           : state.cinemaCleanView,
     })),
-  setIsTourActive: (isTourActive) =>
-    set((state) =>
-      isTourActive
-        ? {
-            isTourActive: true,
-            opticalTourMode:
-              state.activeExhibitId === null
-                ? 'gallery'
-                : 'darkroom',
-            opticalTourPaused: false,
-          }
-        : {
-            isTourActive: false,
-            opticalTourPaused: false,
-            opticalTourMode: null,
-            opticalTourClimaxExhibitId: null,
-          },
-    ),
-  toggleTour: () =>
-    set((state) =>
-      state.isTourActive
-        ? {
-            opticalTourPaused: !state.opticalTourPaused,
-          }
-        : {
-            isTourActive: true,
-            opticalTourIndex: 0,
-            opticalTourPaused: false,
-            opticalTourMode:
-              state.activeExhibitId === null
-                ? 'gallery'
-                : 'darkroom',
-            opticalTourClimaxExhibitId: null,
-          },
-    ),
   startOpticalTour: (
     requestedMode,
     initiallyPaused = false,
@@ -211,7 +188,7 @@ export const createGalleryUiSlice: GallerySliceCreator<
         case 'audio-spectrum-stage':
           return {
             ...common,
-            audioStagePlaying: true,
+            audioStageStartPulse: state.audioStageStartPulse + 1,
             audioStageLastPad: 7,
             audioStagePadHits:
               state.audioStagePadHits + 1,

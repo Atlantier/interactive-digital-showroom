@@ -15,7 +15,7 @@ export const GPU_WARP_SIZE = 32
 export const GPU_WORKLOAD_MIN = 0.1
 export const GPU_WORKLOAD_MAX = 1
 
-export interface GpuComputeTelemetry {
+interface GpuComputeTelemetry {
   tflops: number
   memoryBandwidth: number
   heat: number

@@ -86,7 +86,7 @@ export function GpuComputeModeControls({
       }
     >
       {variant === 'panel' ? (
-        <div className="mb-2 flex items-center justify-between gap-3 px-1 font-mono text-[11px]">
+        <div className="mb-2 flex items-center justify-between gap-3 px-1 font-mono text-[12px]">
           <span className="text-[var(--text-secondary)]">{copy.modeLabel}</span>
           <span className="text-[var(--vfx-secondary)]">
             {mode === 'tensor' ? copy.tensorShort : copy.bvhShort}
@@ -121,7 +121,7 @@ export function GpuComputeModeControls({
               className={cn(
                 'group/gpu-mode transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
                 variant === 'stage'
-                  ? 'flex h-9 items-center justify-center gap-1 font-mono text-[11px]'
+                  ? 'flex h-9 items-center justify-center gap-1 font-mono text-[12px]'
                   : 'flex min-h-12 items-start justify-between gap-2 px-2 py-2 text-left',
                 active
                   ? 'bg-[var(--vfx-secondary)]/[0.12] text-frost'
@@ -143,7 +143,7 @@ export function GpuComputeModeControls({
                 <span
                   className={
                     variant === 'panel'
-                      ? 'truncate text-[11px]'
+                      ? 'truncate text-[12px]'
                       : undefined
                   }
                 >
@@ -155,7 +155,7 @@ export function GpuComputeModeControls({
                 </span>
               </span>
               {variant === 'panel' ? (
-                <span className="mt-2 block max-w-[110px] font-mono text-[11px] leading-4 text-[var(--text-tertiary)]">
+                <span className="mt-2 block max-w-[110px] font-mono text-[12px] leading-4 text-[var(--text-tertiary)]">
                   {candidate === 'tensor'
                     ? 'D = A x B + C'
                     : 'RAY x BVH'}
@@ -178,7 +178,7 @@ export function GpuComputeModeControls({
       >
         <label
           htmlFor={`gpu-workload-${variant}`}
-          className="flex items-center justify-between gap-2 font-mono text-[11px]"
+          className="flex items-center justify-between gap-2 font-mono text-[12px]"
         >
           <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
             <Gauge
@@ -221,7 +221,7 @@ export function GpuComputeModeControls({
         />
         <div
           data-gpu-live-telemetry
-          className="mt-2 flex items-center justify-between gap-2 font-mono text-[11px] text-[var(--text-secondary)]"
+          className="mt-2 flex items-center justify-between gap-2 font-mono text-[12px] text-[var(--text-secondary)]"
         >
           <span>
             <span
@@ -248,12 +248,12 @@ export function GpuComputeModeControls({
 
       {variant === 'panel' ? (
         <div className="mt-2 flex items-start justify-between gap-3 px-1">
-          <p className="font-mono text-[11px] leading-4 text-[var(--text-secondary)]">
+          <p className="font-mono text-[12px] leading-4 text-[var(--text-secondary)]">
             {mode === 'tensor' ? copy.tensorHint : copy.bvhHint}
           </p>
           <span
             className={cn(
-              'flex shrink-0 items-center gap-1 font-mono text-[11px]',
+              'flex shrink-0 items-center gap-1 font-mono text-[12px]',
               saturated
                 ? 'text-[#ffd36a]'
                 : 'text-[var(--vfx-secondary)]',
@@ -270,8 +270,8 @@ export function GpuComputeModeControls({
         className={cn(
           'font-mono text-[var(--text-tertiary)]',
           variant === 'panel'
-            ? 'mt-2 px-1 text-[11px] leading-4'
-            : 'hidden border-t border-white/[0.05] px-2 py-1.5 text-[11px] leading-4 sm:block',
+            ? 'mt-2 px-1 text-[12px] leading-4'
+            : 'hidden border-t border-white/[0.05] px-2 py-1.5 text-[12px] leading-4 sm:block',
         )}
       >
         {variant === 'panel' ? copy.workloadHint : copy.warpHint}

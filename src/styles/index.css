@@ -516,7 +516,7 @@ html[data-scrolling="true"] .gallery-pedestal-tour::before {
 
 .sandbox-stage {
   isolation: isolate;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   background-image:
     radial-gradient(
       circle at 50% 18%,
@@ -525,6 +525,8 @@ html[data-scrolling="true"] .gallery-pedestal-tour::before {
     ),
     linear-gradient(180deg, rgb(8 12 18 / 82%), rgb(3 5 7 / 96%));
 }
+
+.sandbox-stage[data-dragging="true"] { overscroll-behavior: contain; }
 
 .sandbox-stage[data-dragging="true"],
 .sandbox-stage[data-dragging="true"] .sandbox-badge {

@@ -3,8 +3,8 @@ import { getVfxPreset } from '../../data/vfxPresets'
 import { setParticleSourceCount } from '../../store/performanceTelemetry'
 import { useAppStore } from '../../store/useAppStore'
 
-export const CARD_EMBER_POOL_SIZE = 96
-export const CARD_BURST_POOL_SIZE = 64
+const CARD_EMBER_POOL_SIZE = 96
+const CARD_BURST_POOL_SIZE = 64
 
 const ACTION_SELECTOR = 'button, a, [data-card-action]'
 const SPAWN_RATE = 28

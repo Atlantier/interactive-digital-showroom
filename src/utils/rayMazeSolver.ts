@@ -30,13 +30,13 @@ const SPECTRAL_BRANCHES = [
   },
 ] as const
 
-export type RayMazeElementType =
+type RayMazeElementType =
   | 'emitter'
   | 'mirror'
   | 'splitter'
   | 'prism'
 
-export type RayMazeElementId =
+type RayMazeElementId =
   | 'emitter'
   | 'mirror-a'
   | 'mirror-b'

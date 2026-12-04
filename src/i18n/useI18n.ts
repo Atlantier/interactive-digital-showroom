@@ -18,9 +18,7 @@ function readInitialLocale(): Locale {
   if (typeof window === 'undefined') return 'en'
 
   try {
-    const storedLocale = window.localStorage.getItem(
-      LOCALE_STORAGE_KEY,
-    )
+    const storedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY)
     return isLocale(storedLocale) ? storedLocale : 'en'
   } catch {
     return 'en'
@@ -34,6 +32,16 @@ function syncDocument(locale: Locale) {
   document.documentElement.lang = locale === 'en' ? 'en' : 'zh-CN'
   document.documentElement.dataset.locale = locale
   document.title = dictionary.meta.title
+  for (const selector of ['meta[property="og:title"]', 'meta[name="twitter:title"]'])
+    document.querySelector(selector)?.setAttribute('content', dictionary.meta.title)
+  for (const selector of [
+    'meta[property="og:description"]',
+    'meta[name="twitter:description"]',
+  ])
+    document.querySelector(selector)?.setAttribute('content', dictionary.meta.description)
+  document
+    .querySelector('meta[property="og:locale"]')
+    ?.setAttribute('content', dictionary.meta.ogLocale)
   document
     .querySelector<HTMLMetaElement>('meta[name="description"]')
     ?.setAttribute('content', dictionary.meta.description)
@@ -64,6 +72,10 @@ export const useI18nStore = create<I18nState>((set, get) => ({
 }))
 
 syncDocument(useI18nStore.getState().locale)
+
+export function getTranslations() {
+  return dictionaries[useI18nStore.getState().locale]
+}
 
 export function useI18n() {
   const locale = useI18nStore((state) => state.locale)

@@ -1,6 +1,9 @@
-import { PerformanceMonitor } from '@react-three/drei'
+import { diagnosticsEnabled } from '../../utils/diagnostics'
+import { AdaptivePerformanceMonitor } from './AdaptivePerformanceMonitor'
+import { GraphicsContextLifecycle } from './GraphicsContextLifecycle'
+import { DemandSceneFrames } from './DemandSceneFrames'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useReducedMotion } from 'framer-motion'
+import { useReducedMotionPreference } from '../../hooks/useReducedMotionPreference'
 import {
   Bloom,
   ChromaticAberration,
@@ -67,24 +70,6 @@ function useCompactViewport() {
   return compact
 }
 
-function AdaptivePerformanceMonitor() {
-  const performanceTier = useAppStore((state) => state.performanceTier)
-  const applyPerformanceDowngrade = useAppStore(
-    (state) => state.applyPerformanceDowngrade,
-  )
-
-  if (performanceTier !== 'high') return null
-
-  return (
-    <PerformanceMonitor
-      ms={500}
-      iterations={4}
-      threshold={0.99}
-      bounds={() => [45, 60]}
-      onDecline={applyPerformanceDowngrade}
-    />
-  )
-}
 
 function CinematicPostProcessing({
   performanceTier,
@@ -108,7 +93,7 @@ function CinematicPostProcessing({
       offsetState.current.current = 0
       offsetState.current.target = 0
       chromaticOffset.set(0, 0)
-      if (stage) {
+      if (diagnosticsEnabled && stage) {
         stage.dataset.chromaticOffset = '0.00000'
         stage.dataset.chromaticTarget = '0.00000'
         stage.dataset.audioEnergy = audioEnergy.toFixed(4)
@@ -165,7 +150,7 @@ function CinematicPostProcessing({
         current * 0.58,
       )
     }
-    if (stage) {
+    if (diagnosticsEnabled && stage) {
       stage.dataset.chromaticOffset = current.toFixed(5)
       stage.dataset.chromaticTarget = targetOffset.toFixed(5)
       stage.dataset.audioEnergy = audioEnergy.toFixed(4)
@@ -198,9 +183,13 @@ function CinematicPostProcessing({
 }
 
 function SceneContent({
+  active,
+  reducedMotion,
   particleCount,
   reducedEffects,
 }: {
+  active: boolean
+  reducedMotion: boolean
   particleCount: number
   reducedEffects: boolean
 }) {
@@ -208,12 +197,14 @@ function SceneContent({
 
   return (
     <>
+      <GraphicsContextLifecycle active={active} owner="hero" />
+      <DemandSceneFrames enabled={active && reducedMotion} />
       <color attach="background" args={['#030507']} />
       <AuroraCurtain />
       <VolumetricStageLights variant="hero" />
       <FlowFieldParticles particleCount={particleCount} />
       <CursorStardustTrail />
-      <AdaptivePerformanceMonitor />
+      {!reducedMotion && <AdaptivePerformanceMonitor />}
       <CinematicPostProcessing
         performanceTier={performanceTier}
         reducedEffects={reducedEffects}
@@ -231,8 +222,9 @@ export function SceneCanvas({
   const performanceTier = useAppStore((state) => state.performanceTier)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
   const compactViewport = useCompactViewport()
-  const reducedMotion = Boolean(useReducedMotion())
+  const reducedMotion = useReducedMotionPreference()
   const inView = useInViewAnimation(visibilityRef, {
+    graphicsOwner: 'hero',
     rootMargin: '-10% 0px -10% 0px',
     threshold: 0.08,
   })
@@ -240,6 +232,7 @@ export function SceneCanvas({
     performanceTier !== 'high' ||
     compactViewport ||
     reducedMotion
+  const frameloop = !inView ? 'never' : reducedMotion ? 'demand' : 'always'
   const particleCount =
     reducedEffects ? MEDIUM_PARTICLE_COUNT : HIGH_PARTICLE_COUNT
   const cursorParticleCount = reducedEffects
@@ -288,10 +281,10 @@ export function SceneCanvas({
       data-shader-pass-count={shaderPassCount}
       data-audio-reactive="stardust-aurora-volume"
       data-performance-tier={performanceTier}
-      data-frameloop={inView ? 'always' : 'demand'}
+      data-frameloop={frameloop}
     >
       <Canvas
-        frameloop={inView ? 'always' : 'demand'}
+        frameloop={frameloop}
         dpr={performanceTier === 'high' ? [1, 1.5] : 1}
         camera={{
           position: [0, 0, 7.2],
@@ -311,7 +304,8 @@ export function SceneCanvas({
           </div>
         }
       >
-        <SceneContent
+        <SceneContent active={inView}
+          reducedMotion={reducedMotion}
           particleCount={particleCount}
           reducedEffects={reducedEffects}
         />

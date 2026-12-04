@@ -57,6 +57,24 @@ describe('mathPhysics', () => {
     expect(joints[2].x).toBeCloseTo(40, 5)
   })
 
+  it('reports the physical gap to a target inside the minimum reach', () => {
+    const joints: IKPoint[] = [
+      { x: 0, y: 0 },
+      { x: 60, y: 0 },
+      { x: 80, y: 0 },
+    ]
+    const target = { x: 5, y: 0 }
+    const result = solveFABRIK(joints, target, [60, 20], 0.01, {
+      maxBendAngle: Math.PI,
+    })
+
+    expect(result.reachable).toBe(false)
+    expect(result.error).toBeGreaterThanOrEqual(35 - 1e-9)
+    expect(result.error).toBeCloseTo(Math.hypot(joints[2].x - target.x, joints[2].y - target.y), 8)
+    expect(Math.hypot(joints[1].x, joints[1].y)).toBeCloseTo(60, 8)
+    expect(Math.hypot(joints[2].x - joints[1].x, joints[2].y - joints[1].y)).toBeCloseTo(20, 8)
+  })
+
   it('detects overlapping and separated oriented boxes', () => {
     const result: OBBContact = {
       normalX: 0,

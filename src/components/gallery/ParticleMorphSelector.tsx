@@ -101,7 +101,7 @@ export function ParticleMorphSelector({
               strokeWidth={variant === 'quick' ? 1.7 : 1.55}
             />
             {variant === 'panel' ? (
-              <span className="w-full truncate text-center font-mono text-[11px]">
+              <span className="w-full truncate text-center font-mono text-[12px]">
                 {copy.short[option]}
               </span>
             ) : null}

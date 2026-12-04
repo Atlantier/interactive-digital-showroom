@@ -48,7 +48,7 @@ export function AudioStageModeSelector({
       )}
     >
       {variant === 'panel' ? (
-        <div className="mb-2 flex items-center justify-between gap-3 px-1 font-mono text-[11px]">
+        <div className="mb-2 flex items-center justify-between gap-3 px-1 font-mono text-[12px]">
           <span className="text-[var(--text-secondary)]">{copy.modeLabel}</span>
           <span className="text-[var(--vfx-secondary)]">
             {copy.modes[mode].label}
@@ -83,7 +83,7 @@ export function AudioStageModeSelector({
               className={cn(
                 'group/mode transition-[transform,color,background-color,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
                 variant === 'stage'
-                  ? 'flex h-9 items-center justify-center gap-1 px-1.5 font-mono text-[11px]'
+                  ? 'flex h-9 items-center justify-center gap-1 px-1.5 font-mono text-[12px]'
                   : 'flex min-h-12 flex-col items-start justify-between px-2 py-2 text-left',
                 active
                   ? 'bg-[var(--vfx-secondary)]/[0.12] text-frost'
@@ -101,10 +101,10 @@ export function AudioStageModeSelector({
               </span>
               {variant === 'panel' ? (
                 <span className="mt-2 block w-full">
-                  <span className="block truncate text-[11px]">
+                  <span className="block truncate text-[12px]">
                     {modeCopy.label}
                   </span>
-                  <span className="mt-0.5 block truncate font-mono text-[11px] text-[var(--text-tertiary)]">
+                  <span className="mt-0.5 block truncate font-mono text-[12px] text-[var(--text-tertiary)]">
                     {modeCopy.short}
                   </span>
                 </span>
@@ -114,7 +114,7 @@ export function AudioStageModeSelector({
         })}
       </div>
       {variant === 'panel' ? (
-        <p className="mt-2 px-1 font-mono text-[11px] leading-4 text-[var(--text-secondary)]">
+        <p className="mt-2 px-1 font-mono text-[12px] leading-4 text-[var(--text-secondary)]">
           {copy.modeHint}
         </p>
       ) : null}

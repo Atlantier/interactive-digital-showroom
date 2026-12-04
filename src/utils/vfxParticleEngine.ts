@@ -1,27 +1,27 @@
-export type VfxSpace = '2d' | '3d'
-export type VfxRenderMode = 'dot' | 'streak' | 'plasma'
+type VfxSpace = '2d' | '3d'
+type VfxRenderMode = 'dot' | 'streak' | 'plasma'
 
-export type VfxColor =
+type VfxColor =
   | string
   | readonly [number, number, number]
   | readonly [number, number, number, number]
 
-export type VfxRange = number | readonly [number, number]
+type VfxRange = number | readonly [number, number]
 
-export interface VfxPoint {
+interface VfxPoint {
   x: number
   y: number
   z?: number
 }
 
-export interface VfxBounds {
+interface VfxBounds {
   left?: number
   right?: number
   top?: number
   floorY: number
 }
 
-export interface VfxPoolOptions {
+interface VfxPoolOptions {
   capacity?: number
   space?: VfxSpace
   bounds?: Partial<VfxBounds>
@@ -30,7 +30,7 @@ export interface VfxPoolOptions {
   focalLength?: number
 }
 
-export interface VfxEmitOptions {
+interface VfxEmitOptions {
   origin: VfxPoint
   count?: number
   originJitter?: VfxPoint
@@ -55,7 +55,7 @@ export interface VfxEmitOptions {
   floorCollision?: boolean
 }
 
-export interface VfxParticleStats {
+interface VfxParticleStats {
   active: number
   capacity: number
   emitted: number
@@ -91,7 +91,7 @@ export function createVfxIllumination(): VfxIllumination {
   }
 }
 
-export interface VfxLightningOptions {
+interface VfxLightningOptions {
   start: VfxPoint
   end: VfxPoint
   duration?: number

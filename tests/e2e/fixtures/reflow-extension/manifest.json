@@ -1,0 +1,9 @@
+{
+  "name": "Showroom reflow test",
+  "version": "1.0",
+  "manifest_version": 3,
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": {
+    "service_worker": "zoom.js"
+  }
+}

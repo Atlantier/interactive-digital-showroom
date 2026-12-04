@@ -9,7 +9,10 @@ import type {
 export const createAudioStageSlice: GallerySliceCreator<
   AudioStageSlice
 > = (set) => ({
+  audioStageStartPulse: 0,
   audioStagePlaying: false,
+  audioPlaybackState: 'idle',
+  setAudioPlaybackState: (audioPlaybackState) => set({ audioPlaybackState, audioStagePlaying: audioPlaybackState === 'playing' }),
   audioStageMode: 'matrix',
   audioStagePulseTimes: Array.from(
     { length: AUDIO_STAGE_PAD_COUNT },
@@ -17,12 +20,6 @@ export const createAudioStageSlice: GallerySliceCreator<
   ),
   audioStageLastPad: null,
   audioStagePadHits: 0,
-  setAudioStagePlaying: (audioStagePlaying) =>
-    set({ audioStagePlaying }),
-  toggleAudioStagePlaying: () =>
-    set((state) => ({
-      audioStagePlaying: !state.audioStagePlaying,
-    })),
   setAudioStageMode: (audioStageMode) =>
     set({ audioStageMode }),
   triggerAudioStagePulse: (padIndex) =>

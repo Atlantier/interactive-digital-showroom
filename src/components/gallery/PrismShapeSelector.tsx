@@ -87,7 +87,7 @@ export function PrismShapeSelector({
               strokeWidth={1.55}
             />
             {variant === 'panel' ? (
-              <span className="truncate font-mono text-[11px]">
+              <span className="truncate font-mono text-[12px]">
                 {copy.short[option]}
               </span>
             ) : null}

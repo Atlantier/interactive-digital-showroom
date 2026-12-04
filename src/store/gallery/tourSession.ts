@@ -3,11 +3,11 @@ import {
   type ExhibitMeta,
 } from './catalog'
 
-export interface TourResetSource {
+interface TourResetSource {
   exhibits: ExhibitMeta[]
 }
 
-export interface TourResetState {
+interface TourResetState {
   isTourActive: false
   opticalTourPaused: false
   opticalTourMode: null

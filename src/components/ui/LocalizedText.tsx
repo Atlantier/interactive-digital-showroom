@@ -6,7 +6,7 @@ import {
 } from 'react'
 import { useI18nStore } from '../../i18n/useI18n'
 
-export const LOCALE_TEXT_TRANSITION_MS = 220
+const LOCALE_TEXT_TRANSITION_MS = 220
 
 const MOTION_TARGETS = [
   'main h1',
@@ -70,7 +70,9 @@ export function LocalizedTextRoot({
     const animations: Animation[] = []
 
     targets.forEach((element) => {
-      if (element.getClientRects().length === 0) return
+      if (element.closest('[inert], [aria-hidden="true"]')) return
+      const rect = element.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0 || rect.bottom < 0 || rect.top > window.innerHeight) return
 
       const compactTarget = element.matches(
         'button, label, output, [data-localized-motion]',

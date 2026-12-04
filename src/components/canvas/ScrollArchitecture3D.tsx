@@ -1,10 +1,11 @@
+import { GraphicsContextLifecycle } from './GraphicsContextLifecycle'
+import { DemandSceneFrames } from './DemandSceneFrames'
 import { MeshTransmissionMaterial } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import {
   AnimatePresence,
   motion,
-  useReducedMotion,
   useScroll,
   useTransform,
   type MotionValue,
@@ -14,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useInterfaceSound } from '../../hooks/useInterfaceSound'
 import { useInViewAnimation } from '../../hooks/useInViewAnimation'
+import { useReducedMotionPreference } from '../../hooks/useReducedMotionPreference'
 import {
   formatTranslation,
   useI18n,
@@ -815,19 +817,19 @@ function ArchitectureModel({
   selectedLayer,
   onSelectLayer,
   palette,
+  reducedMotion,
 }: {
   progress: Progress
   selectedLayer: LayerId | null
   onSelectLayer: (layer: LayerId) => void
   palette: readonly [string, string, string]
+  reducedMotion: boolean
 }) {
   const rootRef = useRef<THREE.Group>(null)
   const bottomRef = useRef<THREE.Group>(null)
   const middleRef = useRef<THREE.Group>(null)
   const topRef = useRef<THREE.Group>(null)
   const pipeRef = useRef<THREE.Group>(null)
-  const reducedMotion = Boolean(useReducedMotion())
-
   useFrame((state) => {
     const time = state.clock.elapsedTime
     const audioEnergy = soundEngine.readEnergyEnvelope()
@@ -836,7 +838,7 @@ function ArchitectureModel({
       smoothstep(0.3, 0.7, progressValue) *
       (1 - smoothstep(0.7, 0.84, progressValue))
     const reassembly = smoothstep(0.74, 0.97, progressValue)
-    const motionScale = reducedMotion ? 0.14 : 1
+    const motionScale = reducedMotion ? 0 : 1
     const stage = state.gl.domElement.closest<HTMLElement>(
       '[data-architecture-section]',
     )
@@ -915,9 +917,11 @@ function ArchitectureModel({
 function CameraRig({
   progress,
   selectedLayer,
+  reducedMotion,
 }: {
   progress: Progress
   selectedLayer: LayerId | null
+  reducedMotion: boolean
 }) {
   const curve = useMemo(
     () =>
@@ -964,7 +968,7 @@ function CameraRig({
     const travel = smoothstep(0.16, 0.82, progressValue)
     const focus = smoothstep(0.26, 0.6, progressValue)
     curve.getPointAt(travel, targetPosition)
-    const damping = 1 - Math.exp(-delta * 3.2)
+    const damping = reducedMotion ? 1 : 1 - Math.exp(-delta * 3.2)
     lookTarget.lerpVectors(defaultTarget, middleTarget, focus)
 
     if (selectedLayer) {
@@ -983,7 +987,7 @@ function CameraRig({
         focusLookTargets.spatial.set(0, topY, 0)
       }
 
-      const focusDamping = 1 - Math.exp(-delta * 4.8)
+      const focusDamping = reducedMotion ? 1 : 1 - Math.exp(-delta * 4.8)
       targetPosition.lerp(
         focusCameraPositions[selectedLayer],
         focusDamping,
@@ -996,12 +1000,9 @@ function CameraRig({
 
     if (state.camera instanceof THREE.PerspectiveCamera) {
       const targetFov = selectedLayer ? 33 : 48
-      const nextFov = THREE.MathUtils.damp(
-        state.camera.fov,
-        targetFov,
-        4.2,
-        delta,
-      )
+      const nextFov = reducedMotion
+        ? targetFov
+        : THREE.MathUtils.damp(state.camera.fov, targetFov, 4.2, delta)
       if (Math.abs(nextFov - state.camera.fov) > 0.001) {
         state.camera.fov = nextFov
         state.camera.updateProjectionMatrix()
@@ -1016,10 +1017,12 @@ function ArchitectureScene({
   progress,
   selectedLayer,
   onSelectLayer,
+  reducedMotion,
 }: {
   progress: Progress
   selectedLayer: LayerId | null
   onSelectLayer: (layer: LayerId) => void
+  reducedMotion: boolean
 }) {
   const performanceTier = useAppStore((state) => state.performanceTier)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
@@ -1042,11 +1045,12 @@ function ArchitectureScene({
       />
       <VolumetricStageLights variant="architecture" />
       <ProceduralFloorCaustics progress={progress} />
-      <CameraRig progress={progress} selectedLayer={selectedLayer} />
+      <CameraRig progress={progress} selectedLayer={selectedLayer} reducedMotion={reducedMotion} />
       <ArchitectureModel
         progress={progress}
         selectedLayer={selectedLayer}
         onSelectLayer={onSelectLayer}
+        reducedMotion={reducedMotion}
         palette={[
           preset.primary,
           preset.secondary,
@@ -1395,7 +1399,9 @@ export function ScrollArchitecture3D({
     target: sectionRef,
     offset: ['start start', 'end end'],
   })
-  const inView = useInViewAnimation(sectionRef)
+  const inView = useInViewAnimation(sectionRef, { graphicsOwner: 'architecture' })
+  const reducedMotion = useReducedMotionPreference()
+  const frameloop = !inView ? 'never' : reducedMotion ? 'demand' : 'always'
 
   useEffect(() => {
     const section = sectionRef.current
@@ -1435,14 +1441,14 @@ export function ScrollArchitecture3D({
         data-caustics-layers={CAUSTICS_LAYER_COUNT}
         data-prism-ior={PRISM_CHROMATIC_IOR.join(',')}
         data-performance-tier={performanceTier}
-        data-frameloop={inView ? 'always' : 'demand'}
+        data-frameloop={frameloop}
         data-scene-ready={sceneReady ? 'true' : 'false'}
         className="sticky top-0 h-[100svh] overflow-hidden"
       >
         <div className="absolute inset-0 z-0" aria-hidden="true">
           {sceneReady ? (
             <Canvas
-              frameloop={inView ? 'always' : 'demand'}
+              frameloop={frameloop}
               dpr={performanceTier === 'high' ? [1, 1.5] : 1}
               onPointerMissed={() => setSelectedLayer(null)}
               camera={{
@@ -1465,9 +1471,12 @@ export function ScrollArchitecture3D({
                 </div>
               }
             >
+              <GraphicsContextLifecycle active={inView} owner="architecture" />
+              <DemandSceneFrames enabled={inView && reducedMotion} progress={scrollYProgress} />
               <ArchitectureScene
                 progress={scrollYProgress}
                 selectedLayer={selectedLayer}
+                reducedMotion={reducedMotion}
                 onSelectLayer={(layer) =>
                   setSelectedLayer((current) =>
                     current === layer ? null : layer,

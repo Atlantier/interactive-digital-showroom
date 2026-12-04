@@ -4,7 +4,7 @@ export const NEURAL_HIDDEN_COUNT = 16
 export const NEURAL_OUTPUT_COUNT = 8
 export const NEURAL_PHOTON_COUNT = 600
 
-export const NEURAL_TRAINING_MODES = [
+const NEURAL_TRAINING_MODES = [
   'inference',
   'backprop',
 ] as const
@@ -30,7 +30,7 @@ export const NEURAL_HEAD_COLORS = [
   '#34ff9e',
 ] as const
 
-export const NEURAL_OUTPUT_WINNERS = [
+const NEURAL_OUTPUT_WINNERS = [
   5,
   2,
   7,

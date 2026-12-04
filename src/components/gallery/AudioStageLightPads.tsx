@@ -15,15 +15,11 @@ import {
   useI18n,
 } from '../../i18n/useI18n'
 import { cn } from '../../lib/cn'
-import { useAppStore } from '../../store/useAppStore'
 import { useAudioStageStore } from '../../store/gallery/hooks'
-import { soundEngine } from '../../utils/soundEngine'
+import { playAudioStagePad } from '../../utils/audioPlayback'
 
 export function AudioStageLightPads() {
   const { t } = useI18n()
-  const soundEnabled = useAppStore(
-    (state) => state.soundEnabled,
-  )
   const triggerPulse = useAudioStageStore(
     (state) => state.triggerAudioStagePulse,
   )
@@ -51,15 +47,15 @@ export function AudioStageLightPads() {
       className="mt-5 border border-[var(--vfx-secondary)]/16 bg-[linear-gradient(180deg,rgba(8,18,22,0.78),rgba(3,7,10,0.76))] p-2.5"
     >
       <div className="mb-2.5 flex items-start justify-between gap-3 px-0.5">
-        <span className="flex items-center gap-1.5 font-mono text-[11px] text-[var(--vfx-secondary)]">
+        <span className="flex items-center gap-1.5 font-mono text-[12px] text-[var(--vfx-secondary)]">
           <Music2 size={9} strokeWidth={1.7} />
           {copy.lightPadsLabel}
         </span>
-        <span className="max-w-[220px] text-right font-mono text-[11px] leading-4 text-[var(--text-tertiary)]">
+        <span className="max-w-[220px] text-right font-mono text-[12px] leading-4 text-[var(--text-tertiary)]">
           {copy.lightPadsHint}
         </span>
       </div>
-      <div className="grid grid-cols-8 gap-1">
+      <div className="grid grid-cols-4 gap-2">
         {AUDIO_STAGE_PAD_COLORS.map((color, index) => {
           const note =
             AUDIO_STAGE_PAD_NOTES[index] ??
@@ -82,10 +78,7 @@ export function AudioStageLightPads() {
               onClick={(event) => {
                 event.stopPropagation()
                 triggerPulse(index)
-                void soundEngine.playStagePad(
-                  index,
-                  !soundEnabled,
-                )
+                void playAudioStagePad(index)
                 setPressedPad(index)
                 if (releaseTimerRef.current !== null) {
                   window.clearTimeout(
@@ -123,7 +116,7 @@ export function AudioStageLightPads() {
                   boxShadow: `0 0 8px ${color}`,
                 }}
               />
-              <span className="mt-1 text-[11px] tracking-[0.08em]">
+              <span className="mt-1 text-[12px] tracking-[0.08em]">
                 {note}
               </span>
               <span

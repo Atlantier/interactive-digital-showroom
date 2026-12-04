@@ -1,135 +1,114 @@
-import { MonitorOff, RotateCcw, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '../../i18n/useI18n'
 import { disable3D } from '../../utils/graphicsRuntime'
-
-type ContextStatus = 'idle' | 'lost' | 'restored'
+import {
+  clearRestoredAnnouncement,
+  getContextStatus,
+  subscribeContexts,
+} from '../../utils/graphicsContexts'
+import { useGalleryUiStore } from '../../store/gallery/hooks'
+import { OverlayDialog } from '../ui/OverlayDialog'
+import { useGraphicsContextLoss } from '../../hooks/useGraphicsRuntime'
+import { MODAL_LEVEL } from '../../hooks/useModalLayer'
 
 export function WebGLContextRecoveryNotice() {
   const { t } = useI18n()
-  const [status, setStatus] = useState<ContextStatus>('idle')
-  const lostCanvasesRef = useRef(new Set<HTMLCanvasElement>())
-
+  const status = useSyncExternalStore(subscribeContexts, getContextStatus, () => 'idle')
+  const heroLoss = useGraphicsContextLoss('hero')
+  const architectureLoss = useGraphicsContextLoss('architecture')
+  const darkroomLoss = useGraphicsContextLoss('darkroom')
+  const [dismissedBackground, setDismissedBackground] = useState({ hero: 0, architecture: 0 })
+  const pendingHeroLoss = heroLoss > dismissedBackground.hero ? heroLoss : 0
+  const pendingArchitectureLoss = architectureLoss > dismissedBackground.architecture ? architectureLoss : 0
+  const active = useGalleryUiStore((state) => state.activeExhibitId)
+  const caseOpen = useGalleryUiStore((state) => state.activeCaseStudyId !== null)
+  const showRecovery = darkroomLoss > 0 ||
+    (!active && !caseOpen && (pendingHeroLoss > 0 || pendingArchitectureLoss > 0))
+  const owner = darkroomLoss > 0
+    ? 'darkroom'
+    : pendingHeroLoss > pendingArchitectureLoss ? 'hero' : 'architecture'
+  const stopTour = useGalleryUiStore((state) => state.stopOpticalTour)
+  const pauseTour = useGalleryUiStore((state) => state.setOpticalTourPaused)
   useEffect(() => {
-    const handleContextLost = (event: Event) => {
-      if (!(event.target instanceof HTMLCanvasElement)) return
-      event.preventDefault()
-      lostCanvasesRef.current.add(event.target)
-      setStatus('lost')
-    }
-
-    const handleContextRestored = (event: Event) => {
-      if (!(event.target instanceof HTMLCanvasElement)) return
-      lostCanvasesRef.current.delete(event.target)
-      if (lostCanvasesRef.current.size === 0) {
-        setStatus('restored')
-      }
-    }
-
-    document.addEventListener(
-      'webglcontextlost',
-      handleContextLost,
-      true,
-    )
-    document.addEventListener(
-      'webglcontextrestored',
-      handleContextRestored,
-      true,
-    )
-
-    return () => {
-      document.removeEventListener(
-        'webglcontextlost',
-        handleContextLost,
-        true,
-      )
-      document.removeEventListener(
-        'webglcontextrestored',
-        handleContextRestored,
-        true,
-      )
-    }
-  }, [])
-
+    if (showRecovery) pauseTour(true)
+  }, [showRecovery, pauseTour])
+  const closeExhibit = useGalleryUiStore((state) => state.setActiveExhibitId)
   useEffect(() => {
     document.documentElement.dataset.webglContextStatus = status
     return () => {
       delete document.documentElement.dataset.webglContextStatus
     }
   }, [status])
-
   useEffect(() => {
     if (status !== 'restored') return
-    const timeout = window.setTimeout(() => setStatus('idle'), 3_500)
-    return () => window.clearTimeout(timeout)
+    let timer = 0
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => {
+        timer = window.setTimeout(clearRestoredAnnouncement, 8000)
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+    }
   }, [status])
-
-  if (status === 'idle' || typeof document === 'undefined') {
-    return null
-  }
-
-  const lost = status === 'lost'
-
-  return createPortal(
+  if (status === 'idle' || (status === 'lost' && !showRecovery)) return null
+  const content = (
     <div
       data-webgl-context-recovery
       data-webgl-context-status={status}
-      role={lost ? 'alert' : 'status'}
-      aria-live={lost ? 'assertive' : 'polite'}
+      data-webgl-context-owner={status === 'lost' ? owner : undefined}
+      role={status === 'lost' ? 'alert' : 'status'}
       aria-atomic="true"
-      className="fixed left-1/2 top-[84px] z-[220] w-[min(440px,calc(100vw-1.5rem))] -translate-x-1/2 border border-signal/24 bg-[#050a0f]/96 p-3.5 font-mono shadow-[0_22px_70px_rgba(0,0,0,0.66)] backdrop-blur-xl"
+      className="space-y-4 text-sm leading-6 text-frost"
     >
-      <div className="flex items-start gap-3">
-        <span className="grid size-8 shrink-0 place-items-center border border-signal/25 bg-signal/[0.08] text-signal">
-          {lost ? (
-            <MonitorOff size={14} strokeWidth={1.6} />
-          ) : (
-            <RotateCcw size={14} strokeWidth={1.6} />
-          )}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] tracking-[0.14em] text-signal">
-            {t.graphicsRuntime.contextEyebrow}
-          </p>
-          <p className="mt-1.5 text-[12px] leading-5 text-frost">
-            {lost
-              ? t.graphicsRuntime.contextLost
-              : t.graphicsRuntime.contextRestored}
-          </p>
-          {lost ? (
-            <p className="mt-1 text-[11px] leading-5 text-[var(--text-secondary)]">
-              {t.graphicsRuntime.contextLostDetail}
-            </p>
-          ) : null}
-        </div>
-        {!lost ? (
+      <p>
+        {status === 'lost'
+          ? t.graphicsRuntime.contextLost
+          : t.graphicsRuntime.contextRestored}
+      </p>
+      {status === 'lost' ? (
+        <>
+          <p>{t.graphicsRuntime.contextOwners[owner]}</p>
+          <p className="text-mist">{t.graphicsRuntime.contextLostDetail}</p>
           <button
             type="button"
-            aria-label={t.graphicsRuntime.dismiss}
-            title={t.graphicsRuntime.dismiss}
-            onClick={() => setStatus('idle')}
-            className="grid size-6 shrink-0 place-items-center text-mist/45 transition-colors hover:text-frost"
+            data-webgl-context-disable
+            onClick={() => disable3D('context-loss')}
+            className="min-h-11 border border-signal/40 px-4"
           >
-            <X size={12} strokeWidth={1.7} />
+            {t.graphicsRuntime.disable3d}
           </button>
-        ) : null}
-      </div>
-      {lost ? (
-        <button
-          type="button"
-          data-webgl-context-disable
-          onClick={() => {
-            disable3D('context-loss')
-            setStatus('idle')
-          }}
-          className="mt-3 flex h-9 w-full items-center justify-center gap-2 border border-signal/30 bg-signal/[0.06] px-3 text-[11px] text-frost transition-colors hover:border-signal/60 hover:bg-signal/[0.11]"
-        >
-          <MonitorOff size={12} strokeWidth={1.7} />
-          {t.graphicsRuntime.disable3d}
-        </button>
+        </>
       ) : null}
-    </div>,
-    document.body,
+    </div>
+  )
+  return status === 'lost' ? (
+    <OverlayDialog
+      title={t.graphicsRuntime.contextEyebrow}
+      titleId="webgl-recovery-title"
+      level={MODAL_LEVEL.recovery}
+      onClose={() => {
+        if (owner === 'darkroom') {
+          stopTour()
+          closeExhibit(null)
+        } else {
+          setDismissedBackground((dismissed) => ({
+            ...dismissed,
+            [owner]: owner === 'hero' ? heroLoss : architectureLoss,
+          }))
+        }
+      }}
+    >
+      {content}
+    </OverlayDialog>
+  ) : (
+    createPortal(
+      <div className="pointer-events-none fixed left-3 top-[84px] z-[220] max-w-[calc(100vw-1.5rem)] border border-signal/30 bg-[#050a0f] p-4">
+        {content}
+      </div>,
+      document.body,
+    )
   )
 }

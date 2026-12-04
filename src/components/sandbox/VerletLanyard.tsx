@@ -1,433 +1,46 @@
+import { useVerletRuntime } from './useVerletRuntime'
+import { DirectionalControls } from '../ui/DirectionalControls'
+import { isScrollLocked } from '../../hooks/useScrollLock'
 import { useReducedMotion } from 'framer-motion'
-import {
-  Box,
-  Cloud,
-  Cpu,
-  Gauge,
-  Link2Off,
-  Network,
-  RefreshCw,
-  Wind,
-  type LucideIcon,
-} from 'lucide-react'
+import { Gauge, Link2Off, RefreshCw, Wind } from 'lucide-react'
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
+  useId,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { getVfxPreset } from '../../data/vfxPresets'
 import { useInViewAnimation } from '../../hooks/useInViewAnimation'
 import { getGravityMode } from '../../data/preferences'
-import {
-  formatTranslation,
-  useI18n,
-} from '../../i18n/useI18n'
-import {
-  recordPhysicsSolveTime,
-  setParticleSourceCount,
-} from '../../store/performanceTelemetry'
+import { formatTranslation, useI18n } from '../../i18n/useI18n'
 import { useAppStore } from '../../store/useAppStore'
-import { diagnosticsEnabled } from '../../utils/diagnostics'
 import { soundEngine } from '../../utils/soundEngine'
-import {
-  createVfxIllumination,
-  VfxLightningArcPool,
-  VfxParticlePool,
-} from '../../utils/vfxParticleEngine'
 import { useSmoothScroll } from '../layout/SmoothScroll'
+import { clamp } from '../../utils/mathPhysics'
+
 import {
-  aabbOverlaps,
-  clamp,
-  computeAABB,
-  constrainVerletPoints,
-  damp,
-  elasticImpulse,
-  getOBBHorizontalExtent,
-  getOBBVerticalExtent,
-  integrateVerlet,
-  measureMaxConstraintStrain,
-  normalizeAngle,
-  relaxConstraints,
-  testOBBCollision,
-  windForce,
-  type AABB,
-  type OBB,
-  type OBBContact,
-  type VerletConstraint,
-  type VerletPoint,
-} from '../../utils/mathPhysics'
-
-const SOLVER_ITERATIONS = 12
-const POINT_COUNT = 16
-const SEGMENT_LENGTH = 13.2
-const RUPTURE_STRAIN = 2.5
-const OVERLOAD_GRACE = 0.42
-const WIND_AMPLITUDE = 31
-let activeTouchMoveGuard: ((event: TouchEvent) => void) | null = null
-type VfxPalette = Pick<
-  ReturnType<typeof getVfxPreset>,
-  'primary' | 'secondary' | 'tertiary'
->
-
-interface BadgeSpec {
-  id:
-    | 'ai-architecture'
-    | 'rust-systems'
-    | 'webgl-shaders'
-    | 'distributed-cloud'
-  accent: string
-  icon: LucideIcon
-}
-
-const BADGE_SPECS: readonly BadgeSpec[] = [
-  {
-    id: 'ai-architecture',
-    accent: '#72e6ff',
-    icon: Network,
-  },
-  {
-    id: 'rust-systems',
-    accent: '#f2b35e',
-    icon: Cpu,
-  },
-  {
-    id: 'webgl-shaders',
-    accent: '#a78bfa',
-    icon: Box,
-  },
-  {
-    id: 'distributed-cloud',
-    accent: '#10b981',
-    icon: Cloud,
-  },
-] as const
-
-interface LanyardState {
-  points: VerletPoint[]
-  constraints: VerletConstraint[]
-  broken: boolean
-  tension: number
-  overloadTime: number
-  breakX: number
-  breakY: number
-  nextEmberAt: number
-}
-
-interface BadgeState extends OBB {
-  angle: number
-  angularVelocity: number
-  attached: boolean
-  velocityX: number
-  velocityY: number
-  contactUntil: number
-}
-
-interface SandboxWorld {
-  width: number
-  height: number
-  floorY: number
-  time: number
-  lastFrame: number
-  strain: number
-  peakStrain: number
-  collisionCount: number
-  lanyards: LanyardState[]
-  badges: BadgeState[]
-}
-
-interface ActiveDrag {
-  badgeIndex: number
-  pointerId: number
-  offsetX: number
-  offsetY: number
-  freeBody: boolean
-}
-
-function createSandboxWorld(
-  width: number,
-  height: number,
-): SandboxWorld {
-  const floorY = height - 28
-  const sidePadding = 12
-  const spacing = (width - sidePadding * 2) / BADGE_SPECS.length
-  const badgeWidth = clamp(spacing * 0.54, 72, 150)
-  const badgeHeight = clamp(badgeWidth * 0.68, 76, 102)
-  const lanyards: LanyardState[] = []
-  const badges: BadgeState[] = []
-
-  for (let index = 0; index < BADGE_SPECS.length; index += 1) {
-    const rootX = sidePadding + spacing * (index + 0.5)
-    const rootY = 78
-    const points: VerletPoint[] = []
-    const restLength = SEGMENT_LENGTH + (index % 2) * 0.24
-
-    for (let pointIndex = 0; pointIndex < POINT_COUNT; pointIndex += 1) {
-      const bend =
-        Math.sin(pointIndex * 0.48 + index * 1.7) * 2.4 +
-        (index - 1.5) * 0.55
-      const x = rootX + bend * (pointIndex / (POINT_COUNT - 1))
-      const y = rootY + pointIndex * restLength
-      points.push({
-        x,
-        y,
-        previousX: x,
-        previousY: y,
-        pinned: pointIndex === 0,
-      })
-    }
-
-    const constraints: VerletConstraint[] = []
-    for (let pointIndex = 0; pointIndex < points.length - 1; pointIndex += 1) {
-      constraints.push({
-        a: pointIndex,
-        b: pointIndex + 1,
-        restLength,
-        stiffness: 0.985,
-      })
-    }
-    lanyards.push({
-      points,
-      constraints,
-      broken: false,
-      tension: 0,
-      overloadTime: 0,
-      breakX: 0,
-      breakY: 0,
-      nextEmberAt: 0,
-    })
-
-    const endpoint = points[points.length - 1]
-    const previousPoint = points[points.length - 2]
-    const tangentX = endpoint.x - previousPoint.x
-    const tangentY = endpoint.y - previousPoint.y
-    const angle = Math.atan2(tangentY, tangentX) - Math.PI / 2
-    const downX = -Math.sin(angle)
-    const downY = Math.cos(angle)
-    const centerX = endpoint.x + downX * (badgeHeight / 2 + 3)
-    const centerY = endpoint.y + downY * (badgeHeight / 2 + 3)
-
-    badges.push({
-      centerX,
-      centerY,
-      halfWidth: badgeWidth / 2,
-      halfHeight: badgeHeight / 2,
-      angle,
-      angularVelocity: (index % 2 === 0 ? 1 : -1) * 0.04,
-      attached: true,
-      velocityX: 0,
-      velocityY: 0,
-      contactUntil: 0,
-    })
-  }
-
-  return {
-    width,
-    height,
-    floorY,
-    time: 0,
-    lastFrame: performance.now(),
-    strain: 0,
-    peakStrain: 0,
-    collisionCount: 0,
-    lanyards,
-    badges,
-  }
-}
-
-function smoothstepRange(start: number, end: number, value: number) {
-  const normalized = clamp((value - start) / (end - start), 0, 1)
-  return normalized * normalized * (3 - 2 * normalized)
-}
-
-function mixHexColor(from: string, to: string, amount: number) {
-  const weight = clamp(amount, 0, 1)
-  const fromValue = Number.parseInt(from.slice(1), 16)
-  const toValue = Number.parseInt(to.slice(1), 16)
-  const fromRed = (fromValue >> 16) & 255
-  const fromGreen = (fromValue >> 8) & 255
-  const fromBlue = fromValue & 255
-  const toRed = (toValue >> 16) & 255
-  const toGreen = (toValue >> 8) & 255
-  const toBlue = toValue & 255
-
-  return `rgb(${Math.round(fromRed + (toRed - fromRed) * weight)} ${Math.round(fromGreen + (toGreen - fromGreen) * weight)} ${Math.round(fromBlue + (toBlue - fromBlue) * weight)})`
-}
-
-function getLanyardAccent(palette: VfxPalette, index: number) {
-  return [palette.primary, palette.secondary, palette.tertiary][
-    index % 3
-  ]
-}
-
-function getColorChannels(hex: string) {
-  const value = Number.parseInt(hex.replace('#', ''), 16)
-  return {
-    red: (value >> 16) & 255,
-    green: (value >> 8) & 255,
-    blue: value & 255,
-  }
-}
-
-function getDisplayPointX(
-  points: VerletPoint[],
-  index: number,
-  time: number,
-  jitter: number,
-  phase: number,
-) {
-  if (jitter === 0 || index === 0) return points[index].x
-  const envelope = index / (points.length - 1)
-  return (
-    points[index].x +
-    Math.sin(time * 171 + index * 19.7 + phase) *
-      jitter *
-      envelope
-  )
-}
-
-function getDisplayPointY(
-  points: VerletPoint[],
-  index: number,
-  time: number,
-  jitter: number,
-  phase: number,
-) {
-  if (jitter === 0 || index === 0) return points[index].y
-  const envelope = index / (points.length - 1)
-  return (
-    points[index].y +
-    Math.cos(time * 137 + index * 13.1 + phase) *
-      jitter *
-      0.46 *
-      envelope
-  )
-}
-
-/**
- * Catmull-Rom to cubic Bezier conversion. Each particle pair becomes one
- * cubic segment with tangent-aware controls, so the rope never shows joins.
- */
-function getRopePath(
-  points: VerletPoint[],
-  time: number,
-  jitter: number,
-  phase: number,
-) {
-  const lastIndex = points.length - 1
-  const pointX = (index: number) =>
-    getDisplayPointX(points, index, time, jitter, phase)
-  const pointY = (index: number) =>
-    getDisplayPointY(points, index, time, jitter, phase)
-
-  let path =
-    `M${pointX(0).toFixed(2)} ${pointY(0).toFixed(2)}`
-
-  for (let index = 0; index < lastIndex; index += 1) {
-    const previousIndex = Math.max(0, index - 1)
-    const currentIndex = index
-    const nextIndex = index + 1
-    const followingIndex = Math.min(lastIndex, index + 2)
-    const previousX = pointX(previousIndex)
-    const previousY = pointY(previousIndex)
-    const currentX = pointX(currentIndex)
-    const currentY = pointY(currentIndex)
-    const nextX = pointX(nextIndex)
-    const nextY = pointY(nextIndex)
-    const followingX = pointX(followingIndex)
-    const followingY = pointY(followingIndex)
-    const controlOneX = currentX + (nextX - previousX) / 6
-    const controlOneY = currentY + (nextY - previousY) / 6
-    const controlTwoX = nextX - (followingX - currentX) / 6
-    const controlTwoY = nextY - (followingY - currentY) / 6
-
-    path +=
-      ` C${controlOneX.toFixed(2)} ${controlOneY.toFixed(2)}` +
-      ` ${controlTwoX.toFixed(2)} ${controlTwoY.toFixed(2)}` +
-      ` ${nextX.toFixed(2)} ${nextY.toFixed(2)}`
-  }
-
-  return path
-}
-
-function updateAttachedBadge(
-  badge: BadgeState,
-  lanyard: LanyardState,
-  delta: number,
-) {
-  const endpoint = lanyard.points[lanyard.points.length - 1]
-  const previousPoint = lanyard.points[lanyard.points.length - 2]
-  const tangentX = endpoint.x - previousPoint.x
-  const tangentY = endpoint.y - previousPoint.y
-  const targetAngle = Math.atan2(tangentY, tangentX) - Math.PI / 2
-  const angleError = normalizeAngle(targetAngle - badge.angle)
-
-  badge.angularVelocity += angleError * 118 * delta
-  badge.angularVelocity *= Math.exp(-5.4 * delta)
-  badge.angle = normalizeAngle(
-    badge.angle + badge.angularVelocity * delta,
-  )
-
-  const downX = -Math.sin(badge.angle)
-  const downY = Math.cos(badge.angle)
-  const centerOffset = badge.halfHeight + 3
-  badge.centerX = endpoint.x + downX * centerOffset
-  badge.centerY = endpoint.y + downY * centerOffset
-}
-
-function integrateFreeBadge(
-  badge: BadgeState,
-  delta: number,
-  time: number,
-  windAmplitude: number,
-  gravity: number,
-) {
-  const breeze = windForce(time * 0.8, badge.centerY * 0.006, windAmplitude)
-  badge.velocityY += gravity * delta
-  badge.velocityX += breeze * delta
-  badge.centerX += badge.velocityX * delta
-  badge.centerY += badge.velocityY * delta
-  badge.angle += badge.angularVelocity * delta
-  badge.angularVelocity *= Math.exp(-0.7 * delta)
-}
-
-function setSandboxDragLock(stage: HTMLDivElement, active: boolean) {
-  stage.dataset.dragging = active ? 'true' : 'false'
-  stage.style.touchAction = active ? 'none' : ''
-  if (active) {
-    document.documentElement.dataset.sandboxDragging = 'true'
-    if (!activeTouchMoveGuard) {
-      activeTouchMoveGuard = (event) => {
-        if (event.cancelable) event.preventDefault()
-      }
-      document.addEventListener('touchmove', activeTouchMoveGuard, {
-        passive: false,
-      })
-    }
-  } else {
-    delete document.documentElement.dataset.sandboxDragging
-    if (activeTouchMoveGuard) {
-      document.removeEventListener('touchmove', activeTouchMoveGuard)
-      activeTouchMoveGuard = null
-    }
-  }
-}
-
+  WIND_AMPLITUDE,
+  BADGE_SPECS,
+  setSandboxDragLock,
+  type VfxPalette,
+  type SandboxWorld,
+  type ActiveDrag,
+} from './verletModel'
 export function VerletLanyard({
   sectionId = 'sandbox',
 }: {
   sectionId?: string | null
 } = {}) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const [selectedBadge, setSelectedBadge] = useState(0)
+  const badgeSelectId = useId()
   const soundEnabled = useAppStore((state) => state.soundEnabled)
   const gravityMode = useAppStore((state) => state.gravityMode)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
-  const vfxPalette = useMemo(
-    () => getVfxPreset(vfxPreset),
-    [vfxPreset],
-  )
+  const vfxPalette = useMemo(() => getVfxPreset(vfxPreset), [vfxPreset])
   const gravitySetting = getGravityMode(gravityMode)
   const lenis = useSmoothScroll()
   const stageRef = useRef<HTMLDivElement>(null)
@@ -454,12 +67,13 @@ export function VerletLanyard({
   const soundEnabledRef = useRef(soundEnabled)
   const rebuildRef = useRef<() => void>(() => undefined)
   const resumeAnimationRef = useRef<() => void>(() => undefined)
+  const interactionUntilRef = useRef(0)
   const gravityRef = useRef(gravitySetting.gravity)
   const lenisRef = useRef(lenis)
   const vfxPaletteRef = useRef<VfxPalette>(vfxPalette)
   const verletCopyRef = useRef(t.sandbox.verlet)
   const reducedMotion = Boolean(useReducedMotion())
-  const windAmplitude = reducedMotion ? 8 : WIND_AMPLITUDE
+  const windAmplitude = reducedMotion ? 0 : WIND_AMPLITUDE
   const inView = useInViewAnimation(stageRef)
   const inViewRef = useRef(inView)
   soundEnabledRef.current = soundEnabled
@@ -471,1084 +85,56 @@ export function VerletLanyard({
   useEffect(() => {
     inViewRef.current = inView
     if (inView) resumeAnimationRef.current()
+    if (!inView && activeDragRef.current) {
+      const drag = activeDragRef.current
+      activeDragRef.current = null
+      const points = worldRef.current?.lanyards[drag.badgeIndex].points
+      if (points) points[points.length - 1].pinned = false
+      badgeRefs.current[drag.badgeIndex]?.setAttribute('data-dragging', 'false')
+      const stage = stageRef.current
+      if (stage?.hasPointerCapture(drag.pointerId))
+        stage.releasePointerCapture(drag.pointerId)
+      if (stage) setSandboxDragLock(stage, false)
+      if (!isScrollLocked()) lenisRef.current?.start()
+    }
   }, [inView])
 
-  useLayoutEffect(() => {
-    const stage = stageRef.current
-    if (!stage) return
+  useVerletRuntime({
+    stageRef,
+    particleCanvasRef,
+    worldRef,
+    badgeRefs,
+    anchorRefs,
+    ropeRefs,
+    ropeGlowRefs,
+    ropeShadowRefs,
+    ropeTextureRefs,
+    ropeHighlightRefs,
+    ropePulseGlowRefs,
+    ropePulseCoreRefs,
+    ropeGradientStartRefs,
+    ropeGradientMiddleRefs,
+    ropeGradientEndRefs,
+    clipRefs,
+    statusRef,
+    strainRef,
+    contactRef,
+    ruptureFlashRef,
+    activeDragRef,
+    soundEnabledRef,
+    rebuildRef,
+    resumeAnimationRef,
+    gravityRef,
+    lenisRef,
+    vfxPaletteRef,
+    verletCopyRef,
+    inViewRef,
+    interactionUntilRef,
+    reducedMotion,
+    windAmplitude,
+  })
 
-    let world: SandboxWorld | null = null
-    let animationFrame = 0
-    let telemetryElapsed = 0
-    let resizeFrame = 0
-    let disposed = false
-    let lastWidth = 0
-    let lastHeight = 0
-    const velocityBuffer = new Float32Array(BADGE_SPECS.length * 2)
-    const inverseMassBuffer = new Float32Array(BADGE_SPECS.length)
-    const boundsA: AABB = { minX: 0, minY: 0, maxX: 0, maxY: 0 }
-    const boundsB: AABB = { minX: 0, minY: 0, maxX: 0, maxY: 0 }
-    const contact: OBBContact = {
-      normalX: 0,
-      normalY: 0,
-      penetration: 0,
-      contactX: 0,
-      contactY: 0,
-    }
-    const lightningPool = new VfxLightningArcPool(10)
-    let particlePool: VfxParticlePool | null = null
-    let particleContext: CanvasRenderingContext2D | null = null
-    const particleLight = createVfxIllumination()
-    const arcLight = createVfxIllumination()
-    const initialLightChannels = getColorChannels(
-      vfxPaletteRef.current.secondary,
-    )
-    let lightEnvelope = 0
-    let lightRed = initialLightChannels.red
-    let lightGreen = initialLightChannels.green
-    let lightBlue = initialLightChannels.blue
-
-    const updateDynamicLight = (delta = 1 / 60) => {
-      const particleEnergy = particlePool
-        ? particlePool.getIllumination(particleLight).energy
-        : 0
-      const arcEnergy =
-        lightningPool.getIllumination(arcLight).energy
-      const totalEnergy = particleEnergy + arcEnergy
-      let targetIntensity = 0
-      if (totalEnergy > 0.001) {
-        const lightX =
-          (particleLight.x * particleEnergy +
-            arcLight.x * arcEnergy) /
-          totalEnergy
-        const lightY =
-          (particleLight.y * particleEnergy +
-            arcLight.y * arcEnergy) /
-          totalEnergy
-        targetIntensity = clamp(totalEnergy / 74, 0, 1)
-        lightRed = Math.round(
-          (particleLight.r * particleEnergy +
-            arcLight.r * arcEnergy) /
-            totalEnergy,
-        )
-        lightGreen = Math.round(
-          (particleLight.g * particleEnergy +
-            arcLight.g * arcEnergy) /
-            totalEnergy,
-        )
-        lightBlue = Math.round(
-          (particleLight.b * particleEnergy +
-            arcLight.b * arcEnergy) /
-            totalEnergy,
-        )
-
-        stage.style.setProperty(
-          '--vfx-light-x',
-          `${clamp(lightX, 0, world?.width ?? lightX).toFixed(1)}px`,
-        )
-        stage.style.setProperty(
-          '--vfx-light-y',
-          `${clamp(lightY, 0, world?.height ?? lightY).toFixed(1)}px`,
-        )
-        stage.style.setProperty('--vfx-light-r', String(lightRed))
-        stage.style.setProperty('--vfx-light-g', String(lightGreen))
-        stage.style.setProperty('--vfx-light-b', String(lightBlue))
-        stage.style.setProperty(
-          '--vfx-light-spread',
-          `${(24 + targetIntensity * 22).toFixed(1)}%`,
-        )
-        stage.dataset.vfxLightColor =
-          `${lightRed},${lightGreen},${lightBlue}`
-        stage.dataset.vfxLightX = lightX.toFixed(1)
-        stage.dataset.vfxLightY = lightY.toFixed(1)
-      }
-
-      const targetOpacity = targetIntensity * 0.78
-      lightEnvelope =
-        targetOpacity >= lightEnvelope
-          ? targetOpacity
-          : Math.max(
-              targetOpacity,
-              lightEnvelope * Math.exp(-8.5 * delta),
-            )
-      if (lightEnvelope < 0.002) {
-        lightEnvelope = 0
-        stage.style.setProperty('--vfx-light-opacity', '0')
-        stage.dataset.vfxLightIntensity = '0'
-        return
-      }
-
-      stage.style.setProperty(
-        '--vfx-light-opacity',
-        lightEnvelope.toFixed(3),
-      )
-      stage.dataset.vfxLightIntensity = Math.max(
-        targetIntensity,
-        lightEnvelope / 0.78,
-      ).toFixed(3)
-    }
-
-    const emitImpactSparks = (
-      x: number,
-      y: number,
-      normalX: number,
-      normalY: number,
-      impulse: number,
-    ) => {
-      if (!particlePool || impulse < 18) return
-      const palette = vfxPaletteRef.current
-      const strength = clamp((impulse - 18) / 620, 0, 1)
-      const count = Math.round(15 + strength * 25)
-      const tangentX = -normalY
-      const tangentY = normalX
-      const side = Math.random() < 0.5 ? -1 : 1
-
-      particlePool.emit({
-        origin: { x, y },
-        count,
-        originJitter: { x: 2.5, y: 2.5 },
-        direction: {
-          x: tangentX * side,
-          y: tangentY * side,
-        },
-        spread: 0.43 + strength * 0.38,
-        speed: [125 + strength * 80, 355 + strength * 225],
-        life: [0.38 + strength * 0.08, 0.88 + strength * 0.3],
-        size: [1.1, 2.5],
-        color: [palette.tertiary, palette.secondary],
-        alpha: [1, 0],
-        gravity: { x: 0, y: 760, z: 0 },
-        drag: 0.24,
-        turbulence: 75,
-        turbulenceFrequency: 23,
-        bounce: 0.6,
-        splitChance: 0.82,
-        maxSplitDepth: 1,
-        renderMode: 'streak',
-        stretch: 0.072,
-        glow: 1.8,
-        fadeIn: 0.025,
-        floorCollision: true,
-      })
-      particlePool.emit({
-        origin: { x, y },
-        count: 3,
-        direction: { x: normalX, y: normalY },
-        spread: Math.PI,
-        speed: [12, 48],
-        life: [0.12, 0.24],
-        size: [3, 4.8],
-        color: ['#fffef2', palette.primary],
-        alpha: [0.9, 0],
-        drag: 2.8,
-        renderMode: 'plasma',
-        glow: 2.2,
-        fadeIn: 0.08,
-      })
-      stage.dataset.vfxImpactBursts = String(
-        Number(stage.dataset.vfxImpactBursts ?? '0') + 1,
-      )
-    }
-
-    const spawnBrokenEmbers = (nextWorld: SandboxWorld) => {
-      if (!particlePool) return
-      const palette = vfxPaletteRef.current
-      for (let index = 0; index < nextWorld.lanyards.length; index += 1) {
-        const lanyard = nextWorld.lanyards[index]
-        if (
-          !lanyard.broken ||
-          nextWorld.time < lanyard.nextEmberAt
-        ) {
-          continue
-        }
-        lanyard.nextEmberAt = nextWorld.time + 0.055 + Math.random() * 0.05
-        particlePool.emit({
-          origin: {
-            x: lanyard.breakX + (Math.random() * 2 - 1) * 4,
-            y: lanyard.breakY + (Math.random() * 2 - 1) * 4,
-          },
-          count: Math.random() < 0.24 ? 2 : 1,
-          direction: {
-            x: Math.random() * 2 - 1,
-            y: -0.35 - Math.random() * 0.9,
-          },
-          spread: 0.75,
-          speed: [45, 180],
-          life: [0.18, 0.42],
-          size: [0.45, 1.15],
-          color: [palette.tertiary, palette.secondary],
-          alpha: [0.9, 0],
-          gravity: { x: 0, y: 440, z: 0 },
-          drag: 0.6,
-          turbulence: 160,
-          turbulenceFrequency: 38,
-          bounce: 0.6,
-          renderMode: 'streak',
-          stretch: 0.02,
-          glow: 1.8,
-          floorCollision: true,
-        })
-      }
-    }
-
-    const configureParticleCanvas = (nextWorld: SandboxWorld) => {
-      const canvas = particleCanvasRef.current
-      if (!canvas) return
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
-      canvas.width = Math.max(1, Math.round(nextWorld.width * dpr))
-      canvas.height = Math.max(1, Math.round(nextWorld.height * dpr))
-      const context = canvas.getContext('2d')
-      if (!context) return
-      context.setTransform(dpr, 0, 0, dpr, 0, 0)
-      particleContext = context
-
-      if (!particlePool) {
-        particlePool = new VfxParticlePool({
-          capacity: 1_600,
-          space: '2d',
-          bounds: {
-            left: 0,
-            right: nextWorld.width,
-            top: 0,
-            floorY: nextWorld.floorY,
-          },
-        })
-      } else {
-        particlePool.clear()
-        particlePool.setBounds({
-          left: 0,
-          right: nextWorld.width,
-          top: 0,
-          floorY: nextWorld.floorY,
-        })
-      }
-      lightningPool.clear()
-    }
-
-    const setStatus = (label: string) => {
-      if (statusRef.current) statusRef.current.textContent = label
-    }
-
-    const triggerRuptureFlash = (x: number, y: number) => {
-      const flash = ruptureFlashRef.current
-      if (!flash) return
-      flash.style.left = `${clamp(x, 0, world?.width ?? 1)}px`
-      flash.style.top = `${clamp(y, 0, world?.height ?? 1)}px`
-      flash.classList.remove('sandbox-rupture-active')
-      void flash.offsetWidth
-      flash.classList.add('sandbox-rupture-active')
-    }
-
-    const renderWorld = (nextWorld: SandboxWorld) => {
-      const palette = vfxPaletteRef.current
-      for (let index = 0; index < nextWorld.lanyards.length; index += 1) {
-        const lanyard = nextWorld.lanyards[index]
-        const warning = smoothstepRange(0.52, 0.96, lanyard.tension)
-        const jitter = lanyard.broken
-          ? 0
-          : warning * warning * (reducedMotion ? 0.35 : 2.2)
-        const phase = index * 2.37
-        const ropePath = lanyard.broken
-          ? ''
-          : getRopePath(lanyard.points, nextWorld.time, jitter, phase)
-        const root = lanyard.points[0]
-        const endpointIndex = lanyard.points.length - 1
-        const badge = nextWorld.badges[index]
-        const endpointX = badge.attached
-          ? getDisplayPointX(
-              lanyard.points,
-              endpointIndex,
-              nextWorld.time,
-              jitter,
-              phase,
-            )
-          : badge.centerX + Math.sin(badge.angle) * (badge.halfHeight + 3)
-        const endpointY = badge.attached
-          ? getDisplayPointY(
-              lanyard.points,
-              endpointIndex,
-              nextWorld.time,
-              jitter,
-              phase,
-            )
-          : badge.centerY - Math.cos(badge.angle) * (badge.halfHeight + 3)
-
-        anchorRefs.current[index]?.setAttribute('cx', String(root.x))
-        anchorRefs.current[index]?.setAttribute('cy', String(root.y))
-        ropeShadowRefs.current[index]?.setAttribute('d', ropePath)
-        ropeRefs.current[index]?.setAttribute('d', ropePath)
-        ropeGlowRefs.current[index]?.setAttribute('d', ropePath)
-        ropeTextureRefs.current[index]?.setAttribute('d', ropePath)
-        ropeHighlightRefs.current[index]?.setAttribute('d', ropePath)
-        ropePulseGlowRefs.current[index]?.setAttribute('d', ropePath)
-        ropePulseCoreRefs.current[index]?.setAttribute('d', ropePath)
-        ropeRefs.current[index]?.setAttribute(
-          'data-tension',
-          lanyard.tension.toFixed(3),
-        )
-        ropeTextureRefs.current[index]?.setAttribute(
-          'stroke-dashoffset',
-          String(-nextWorld.time * 18),
-        )
-        const photonOffset = -(
-          (nextWorld.time * 310 + index * 17) %
-          118
-        )
-        ropePulseGlowRefs.current[index]?.setAttribute(
-          'stroke-dashoffset',
-          String(photonOffset),
-        )
-        ropePulseCoreRefs.current[index]?.setAttribute(
-          'stroke-dashoffset',
-          String(photonOffset),
-        )
-        ropePulseGlowRefs.current[index]?.setAttribute(
-          'stroke-opacity',
-          String(lanyard.broken ? 0 : 0.3 + warning * 0.16),
-        )
-        ropePulseCoreRefs.current[index]?.setAttribute(
-          'stroke-opacity',
-          String(lanyard.broken ? 0 : 0.94 - warning * 0.2),
-        )
-
-        ropeGradientStartRefs.current[index]?.setAttribute(
-          'stop-color',
-          mixHexColor('#4f5a60', '#ff223a', warning),
-        )
-        ropeGradientMiddleRefs.current[index]?.setAttribute(
-          'stop-color',
-          mixHexColor('#edf4f5', '#ffb09b', warning),
-        )
-        ropeGradientEndRefs.current[index]?.setAttribute(
-          'stop-color',
-          mixHexColor('#849198', '#ff4c60', warning),
-        )
-        ropeGlowRefs.current[index]?.setAttribute(
-          'stroke',
-          mixHexColor(
-            getLanyardAccent(palette, index),
-            '#ff2038',
-            warning,
-          ),
-        )
-        ropeGlowRefs.current[index]?.setAttribute(
-          'stroke-opacity',
-          String(0.22 + warning * 0.34),
-        )
-        ropeTextureRefs.current[index]?.setAttribute(
-          'stroke',
-          mixHexColor('#f4f9fa', '#ffc0b2', warning),
-        )
-        ropeHighlightRefs.current[index]?.setAttribute(
-          'stroke',
-          mixHexColor('#f7fbfc', '#ffd4ca', warning),
-        )
-        clipRefs.current[index]?.setAttribute(
-          'transform',
-          `translate(${endpointX.toFixed(2)} ${endpointY.toFixed(2)}) rotate(${(
-            badge.angle *
-            (180 / Math.PI)
-          ).toFixed(2)})`,
-        )
-
-        const element = badgeRefs.current[index]
-        if (!element) continue
-
-        const width = badge.halfWidth * 2
-        const height = badge.halfHeight * 2
-        const left = badge.centerX - badge.halfWidth
-        const top = badge.centerY - badge.halfHeight
-        element.style.width = `${width.toFixed(2)}px`
-        element.style.height = `${height.toFixed(2)}px`
-        element.style.transform =
-          `translate3d(${left.toFixed(2)}px, ${top.toFixed(2)}px, 0) ` +
-          `rotate(${badge.angle.toFixed(4)}rad)`
-        element.dataset.contact =
-          badge.contactUntil > nextWorld.time ? 'true' : 'false'
-        element.dataset.detached = badge.attached ? 'false' : 'true'
-        element.style.zIndex = badge.attached
-          ? `${20 + index}`
-          : `${30 + index}`
-      }
-    }
-
-    const updateTelemetry = (nextWorld: SandboxWorld) => {
-      let detachedCount = 0
-      let maximumTension = 0
-      for (let index = 0; index < nextWorld.badges.length; index += 1) {
-        if (!nextWorld.badges[index].attached) detachedCount += 1
-      }
-      for (let index = 0; index < nextWorld.lanyards.length; index += 1) {
-        maximumTension = Math.max(
-          maximumTension,
-          nextWorld.lanyards[index].tension,
-        )
-      }
-      const strain = nextWorld.strain.toFixed(2)
-      if (diagnosticsEnabled) {
-        stage.dataset.maxStrain = nextWorld.peakStrain.toFixed(2)
-        stage.dataset.tension = maximumTension.toFixed(3)
-        stage.dataset.overloaded =
-          maximumTension > 0.62 && detachedCount === 0
-            ? 'true'
-            : 'false'
-        stage.dataset.collisionCount = String(
-          nextWorld.collisionCount,
-        )
-        stage.dataset.detachedCount = String(detachedCount)
-        stage.dataset.solverIterations = String(SOLVER_ITERATIONS)
-        stage.dataset.ruptured =
-          detachedCount > 0 ? 'true' : 'false'
-      }
-
-      if (strainRef.current) {
-        strainRef.current.textContent = `${strain}x`
-      }
-      if (contactRef.current) {
-        contactRef.current.textContent = String(nextWorld.collisionCount)
-      }
-
-      if (detachedCount > 0) {
-        setStatus(verletCopyRef.current.status.ruptureDetected)
-      } else if (maximumTension > 0.62) {
-        setStatus(verletCopyRef.current.status.tensionOverload)
-      } else if (activeDragRef.current) {
-        setStatus(verletCopyRef.current.status.tensionApplied)
-      } else {
-        setStatus(verletCopyRef.current.status.nominal)
-      }
-    }
-
-    const rebuildWorld = () => {
-      const bounds = stage.getBoundingClientRect()
-      if (bounds.width < 20 || bounds.height < 20) return
-      lastWidth = bounds.width
-      lastHeight = bounds.height
-      world = createSandboxWorld(
-        bounds.width,
-        bounds.height,
-      )
-      worldRef.current = world
-      configureParticleCanvas(world)
-      lightEnvelope = 0
-      updateDynamicLight()
-      activeDragRef.current = null
-      setSandboxDragLock(stage, false)
-      lenisRef.current?.start()
-      for (let index = 0; index < badgeRefs.current.length; index += 1) {
-        const element = badgeRefs.current[index]
-        if (element) element.dataset.dragging = 'false'
-      }
-      renderWorld(world)
-      updateTelemetry(world)
-    }
-
-    const ruptureLanyard = (
-      nextWorld: SandboxWorld,
-      badgeIndex: number,
-    ) => {
-      const lanyard = nextWorld.lanyards[badgeIndex]
-      if (lanyard.broken) return
-
-      const badge = nextWorld.badges[badgeIndex]
-      const endpoint = lanyard.points[lanyard.points.length - 1]
-      const drag = activeDragRef.current
-      const clampedX = clamp(
-        badge.centerX,
-        badge.halfWidth + 8,
-        nextWorld.width - badge.halfWidth - 8,
-      )
-      const clampedY = clamp(
-        badge.centerY,
-        badge.halfHeight + 82,
-        nextWorld.height * 0.62,
-      )
-
-      badge.centerX = clampedX
-      badge.centerY = clampedY
-      badge.velocityX = clamp(
-        (endpoint.x - endpoint.previousX) * 2.4,
-        -190,
-        190,
-      )
-      badge.velocityY = clamp(
-        (endpoint.y - endpoint.previousY) * 0.45,
-        -20,
-        120,
-      )
-      badge.angularVelocity +=
-        (badgeIndex % 2 === 0 ? 1 : -1) * 3.2
-      badge.attached = false
-      lanyard.broken = true
-      lanyard.tension = 1
-      lanyard.breakX = endpoint.x
-      lanyard.breakY = endpoint.y
-      lanyard.nextEmberAt = nextWorld.time + 0.035
-      endpoint.pinned = false
-      nextWorld.strain = RUPTURE_STRAIN
-
-      triggerRuptureFlash(endpoint.x, endpoint.y)
-      const previousPoint = lanyard.points[lanyard.points.length - 2]
-      const tangentLength =
-        Math.hypot(
-          endpoint.x - previousPoint.x,
-          endpoint.y - previousPoint.y,
-        ) || 1
-      const tangentX = (endpoint.x - previousPoint.x) / tangentLength
-      const tangentY = (endpoint.y - previousPoint.y) / tangentLength
-      const palette = vfxPaletteRef.current
-      lightningPool.spawn({
-        start: {
-          x: endpoint.x - tangentX * 25,
-          y: endpoint.y - tangentY * 25,
-        },
-        end: {
-          x: endpoint.x + tangentX * 52,
-          y: endpoint.y + tangentY * 52,
-        },
-        duration: 0.25,
-        color: palette.tertiary,
-        branches: 4,
-        amplitude: 22,
-        width: 1.15,
-        flashRadius: 64,
-      })
-      lightningPool.spawn({
-        start: {
-          x: endpoint.x + tangentY * 8,
-          y: endpoint.y - tangentX * 8,
-        },
-        end: {
-          x: endpoint.x - tangentY * 43,
-          y: endpoint.y + tangentX * 43,
-        },
-        duration: 0.2,
-        color: palette.secondary,
-        branches: 2,
-        amplitude: 14,
-        width: 0.8,
-        flashRadius: 44,
-      })
-      stage.dataset.vfxArcBursts = String(
-        Number(stage.dataset.vfxArcBursts ?? '0') + 1,
-      )
-      particlePool?.emit({
-        origin: { x: endpoint.x, y: endpoint.y },
-        count: 30,
-        direction: { x: tangentX, y: tangentY },
-        spread: Math.PI * 1.8,
-        speed: [95, 390],
-        life: [0.3, 0.95],
-        size: [0.7, 1.7],
-        color: ['#efffff', palette.secondary],
-        alpha: [1, 0],
-        gravity: { x: 0, y: 540, z: 0 },
-        drag: 0.32,
-        turbulence: 180,
-        turbulenceFrequency: 32,
-        bounce: 0.6,
-        splitChance: 0.7,
-        maxSplitDepth: 1,
-        renderMode: 'streak',
-        stretch: 0.025,
-        glow: 1.8,
-        floorCollision: true,
-      })
-      setSandboxDragLock(stage, false)
-      if (drag && stage.hasPointerCapture(drag.pointerId)) {
-        stage.releasePointerCapture(drag.pointerId)
-      }
-      activeDragRef.current = null
-      badgeRefs.current[badgeIndex]?.setAttribute(
-        'data-dragging',
-        'false',
-      )
-      setStatus(verletCopyRef.current.status.ruptureDetected)
-      if (soundEnabledRef.current) {
-        soundEngine.playRopeSnap()
-      }
-    }
-
-    const applyBadgeFloorCollision = (
-      nextWorld: SandboxWorld,
-      badgeIndex: number,
-      delta: number,
-    ) => {
-      const badge = nextWorld.badges[badgeIndex]
-      const horizontalExtent = getOBBHorizontalExtent(
-        badge.halfWidth,
-        badge.halfHeight,
-        badge.angle,
-      )
-      const verticalExtent = getOBBVerticalExtent(
-        badge.halfWidth,
-        badge.halfHeight,
-        badge.angle,
-      )
-
-      if (badge.centerX - horizontalExtent < 0) {
-        const wallImpact = Math.abs(badge.velocityX)
-        badge.centerX = horizontalExtent
-        if (badge.velocityX < 0) {
-          if (wallImpact > 58) {
-            emitImpactSparks(
-              1,
-              badge.centerY,
-              1,
-              0,
-              wallImpact,
-            )
-          }
-          badge.velocityX *= -0.36
-        }
-      } else if (
-        badge.centerX + horizontalExtent > nextWorld.width
-      ) {
-        const wallImpact = Math.abs(badge.velocityX)
-        badge.centerX = nextWorld.width - horizontalExtent
-        if (badge.velocityX > 0) {
-          if (wallImpact > 58) {
-            emitImpactSparks(
-              nextWorld.width - 1,
-              badge.centerY,
-              -1,
-              0,
-              wallImpact,
-            )
-          }
-          badge.velocityX *= -0.36
-        }
-      }
-
-      if (badge.centerY + verticalExtent > nextWorld.floorY) {
-        badge.centerY = nextWorld.floorY - verticalExtent
-        if (badge.velocityY > 0) {
-          const impactSpeed = badge.velocityY
-          emitImpactSparks(
-            badge.centerX,
-            nextWorld.floorY - 1,
-            0,
-            -1,
-            impactSpeed,
-          )
-          badge.velocityY =
-            impactSpeed < 42 ? 0 : -impactSpeed * 0.46
-          badge.velocityX *= 0.86
-          badge.angularVelocity += badge.velocityX * 0.0012
-          if (impactSpeed > 72) {
-            nextWorld.collisionCount += 1
-            if (soundEnabledRef.current) {
-              soundEngine.playPhysicsCollision(impactSpeed)
-            }
-          }
-        }
-      }
-
-      if (badge.attached) {
-        const lanyard = nextWorld.lanyards[badgeIndex]
-        const endpoint = lanyard.points[lanyard.points.length - 1]
-        const centerOffset = badge.halfHeight + 3
-        const targetX =
-          badge.centerX + Math.sin(badge.angle) * centerOffset
-        const targetY =
-          badge.centerY - Math.cos(badge.angle) * centerOffset
-        endpoint.previousX = endpoint.x - (targetX - endpoint.x) * delta * 12
-        endpoint.previousY = endpoint.y - (targetY - endpoint.y) * delta * 12
-        endpoint.x = targetX
-        endpoint.y = targetY
-      }
-    }
-
-    const resolveBadgeCollisions = (
-      nextWorld: SandboxWorld,
-      delta: number,
-    ) => {
-      for (let pass = 0; pass < 2; pass += 1) {
-        for (let index = 0; index < nextWorld.badges.length; index += 1) {
-          const badgeA = nextWorld.badges[index]
-          inverseMassBuffer[index] = badgeA.attached ? 1.15 : 1
-          if (badgeA.attached) {
-            const points = nextWorld.lanyards[index].points
-            const endpoint = points[points.length - 1]
-            velocityBuffer[index * 2] = clamp(
-              (endpoint.x - endpoint.previousX) / delta,
-              -1_800,
-              1_800,
-            )
-            velocityBuffer[index * 2 + 1] = clamp(
-              (endpoint.y - endpoint.previousY) / delta,
-              -1_800,
-              1_800,
-            )
-          } else {
-            velocityBuffer[index * 2] = badgeA.velocityX
-            velocityBuffer[index * 2 + 1] = badgeA.velocityY
-          }
-        }
-
-        for (let indexA = 0; indexA < nextWorld.badges.length; indexA += 1) {
-          const badgeA = nextWorld.badges[indexA]
-          computeAABB(badgeA, boundsA)
-
-          for (
-            let indexB = indexA + 1;
-            indexB < nextWorld.badges.length;
-            indexB += 1
-          ) {
-            const badgeB = nextWorld.badges[indexB]
-            computeAABB(badgeB, boundsB)
-            if (!aabbOverlaps(boundsA, boundsB)) continue
-            if (!testOBBCollision(badgeA, badgeB, contact)) continue
-
-            const inverseMassA = inverseMassBuffer[indexA]
-            const inverseMassB = inverseMassBuffer[indexB]
-            const inverseMassTotal = inverseMassA + inverseMassB
-            const separation =
-              contact.penetration * 0.54 / inverseMassTotal
-
-            badgeA.centerX -= contact.normalX * separation * inverseMassA
-            badgeA.centerY -= contact.normalY * separation * inverseMassA
-            badgeB.centerX += contact.normalX * separation * inverseMassB
-            badgeB.centerY += contact.normalY * separation * inverseMassB
-
-            const velocityAx = velocityBuffer[indexA * 2]
-            const velocityAy = velocityBuffer[indexA * 2 + 1]
-            const velocityBx = velocityBuffer[indexB * 2]
-            const velocityBy = velocityBuffer[indexB * 2 + 1]
-            const relativeImpactSpeed = Math.hypot(
-              velocityBx - velocityAx,
-              velocityBy - velocityAy,
-            )
-            const impulse = elasticImpulse(
-              velocityBx - velocityAx,
-              velocityBy - velocityAy,
-              contact.normalX,
-              contact.normalY,
-              inverseMassA,
-              inverseMassB,
-            )
-            const isNewContact =
-              badgeA.contactUntil <= nextWorld.time &&
-              badgeB.contactUntil <= nextWorld.time
-
-            if (impulse > 0) {
-              const velocityAxNext =
-                velocityAx - impulse * inverseMassA * contact.normalX
-              const velocityAyNext =
-                velocityAy - impulse * inverseMassA * contact.normalY
-              const velocityBxNext =
-                velocityBx + impulse * inverseMassB * contact.normalX
-              const velocityByNext =
-                velocityBy + impulse * inverseMassB * contact.normalY
-              velocityBuffer[indexA * 2] = velocityAxNext
-              velocityBuffer[indexA * 2 + 1] = velocityAyNext
-              velocityBuffer[indexB * 2] = velocityBxNext
-              velocityBuffer[indexB * 2 + 1] = velocityByNext
-
-              const tangentVelocity =
-                (velocityBx - velocityAx) * -contact.normalY +
-                (velocityBy - velocityAy) * contact.normalX
-              badgeA.angularVelocity -= tangentVelocity * 0.0012
-              badgeB.angularVelocity += tangentVelocity * 0.0012
-              badgeA.contactUntil = nextWorld.time + 0.12
-              badgeB.contactUntil = nextWorld.time + 0.12
-              if (isNewContact) {
-                nextWorld.collisionCount += 1
-                emitImpactSparks(
-                  contact.contactX,
-                  contact.contactY,
-                  contact.normalX,
-                  contact.normalY,
-                  relativeImpactSpeed + impulse * 0.35,
-                )
-                if (soundEnabledRef.current) {
-                  soundEngine.playPhysicsCollision(
-                    relativeImpactSpeed,
-                  )
-                }
-              }
-            }
-
-            if (badgeA.attached) {
-              const endpointA =
-                nextWorld.lanyards[indexA].points[
-                  nextWorld.lanyards[indexA].points.length - 1
-                ]
-              endpointA.x -= contact.normalX * contact.penetration * 0.34
-              endpointA.y -= contact.normalY * contact.penetration * 0.34
-              endpointA.previousX =
-                endpointA.x - velocityBuffer[indexA * 2] * delta
-              endpointA.previousY =
-                endpointA.y - velocityBuffer[indexA * 2 + 1] * delta
-            }
-            if (badgeB.attached) {
-              const endpointB =
-                nextWorld.lanyards[indexB].points[
-                  nextWorld.lanyards[indexB].points.length - 1
-                ]
-              endpointB.x += contact.normalX * contact.penetration * 0.34
-              endpointB.y += contact.normalY * contact.penetration * 0.34
-              endpointB.previousX =
-                endpointB.x - velocityBuffer[indexB * 2] * delta
-              endpointB.previousY =
-                endpointB.y - velocityBuffer[indexB * 2 + 1] * delta
-            } else {
-              badgeB.velocityX = velocityBuffer[indexB * 2] * 0.92
-              badgeB.velocityY = velocityBuffer[indexB * 2 + 1] * 0.92
-            }
-
-            if (badgeA.attached) {
-              badgeA.velocityX = velocityBuffer[indexA * 2]
-              badgeA.velocityY = velocityBuffer[indexA * 2 + 1]
-            } else {
-              badgeA.velocityX = velocityBuffer[indexA * 2] * 0.92
-              badgeA.velocityY = velocityBuffer[indexA * 2 + 1] * 0.92
-            }
-          }
-        }
-      }
-    }
-
-    const tick = (timestamp: number) => {
-      if (disposed || !world) return
-      const frameDelta = clamp(
-        (timestamp - world.lastFrame) / 1_000,
-        1 / 240,
-        0.12,
-      )
-      const delta = Math.min(frameDelta, 1 / 32)
-      world.lastFrame = timestamp
-      world.time += delta
-      let frameStrain = 0
-      let solverElapsed = 0
-
-      for (let index = 0; index < world.lanyards.length; index += 1) {
-        const lanyard = world.lanyards[index]
-        if (lanyard.broken) continue
-
-        integrateVerlet(
-          lanyard.points,
-          delta,
-          gravityRef.current,
-          world.time,
-          windAmplitude,
-        )
-
-        const drag = activeDragRef.current
-        const solverStartedAt = performance.now()
-        const rawStrain = measureMaxConstraintStrain(
-          lanyard.points,
-          lanyard.constraints,
-        )
-        relaxConstraints(
-          lanyard.points,
-          lanyard.constraints,
-          SOLVER_ITERATIONS,
-        )
-        constrainVerletPoints(
-          lanyard.points,
-          world.width,
-          world.floorY,
-        )
-        const relaxedStrain = measureMaxConstraintStrain(
-          lanyard.points,
-          lanyard.constraints,
-        )
-        solverElapsed += performance.now() - solverStartedAt
-        const targetTension = clamp(
-          relaxedStrain / RUPTURE_STRAIN,
-          0,
-          1,
-        )
-        lanyard.tension = damp(
-          lanyard.tension,
-          targetTension,
-          15,
-          delta,
-        )
-        frameStrain = Math.max(frameStrain, rawStrain, relaxedStrain)
-        const isDraggingLanyard =
-          drag?.badgeIndex === index &&
-          !drag.freeBody
-
-        if (
-          isDraggingLanyard &&
-          relaxedStrain > RUPTURE_STRAIN
-        ) {
-          lanyard.overloadTime += delta
-          lanyard.tension = Math.max(
-            lanyard.tension,
-            clamp(0.7 + (lanyard.overloadTime / OVERLOAD_GRACE) * 0.3, 0, 1),
-          )
-          if (lanyard.overloadTime >= OVERLOAD_GRACE) {
-            ruptureLanyard(world, index)
-            continue
-          }
-        } else {
-          lanyard.overloadTime = Math.max(
-            0,
-            lanyard.overloadTime - delta * 4,
-          )
-        }
-      }
-
-      for (let index = 0; index < world.badges.length; index += 1) {
-        const badge = world.badges[index]
-        if (badge.attached) {
-          updateAttachedBadge(badge, world.lanyards[index], delta)
-        } else {
-          integrateFreeBadge(
-            badge,
-            delta,
-            world.time,
-            windAmplitude,
-            gravityRef.current,
-          )
-        }
-      }
-
-      resolveBadgeCollisions(world, delta)
-
-      for (let index = 0; index < world.badges.length; index += 1) {
-        applyBadgeFloorCollision(world, index, delta)
-      }
-      spawnBrokenEmbers(world)
-      particlePool?.update(frameDelta, world.time)
-      lightningPool.update(frameDelta)
-      updateDynamicLight(frameDelta)
-      if (particleContext) {
-        particleContext.clearRect(0, 0, world.width, world.height)
-        particlePool?.render(particleContext)
-        lightningPool.render(particleContext)
-        const particleStats = particlePool?.getStats()
-        const activeParticles = particleStats?.active ?? 0
-        setParticleSourceCount('verlet-vfx-particles', activeParticles)
-        if (diagnosticsEnabled) {
-          stage.dataset.vfxActiveParticles =
-            String(activeParticles)
-          stage.dataset.vfxSplits = String(
-            particleStats?.splits ?? 0,
-          )
-          stage.dataset.vfxFloorHits = String(
-            particleStats?.floorImpacts ?? 0,
-          )
-          stage.dataset.vfxArcs = String(
-            lightningPool.activeArcs,
-          )
-        }
-      }
-      recordPhysicsSolveTime(solverElapsed)
-
-      world.strain = Math.max(
-        frameStrain,
-        Math.max(0, world.strain - delta * 2.8),
-      )
-      world.peakStrain = Math.max(
-        world.peakStrain,
-        frameStrain,
-        world.strain,
-      )
-      renderWorld(world)
-
-      telemetryElapsed += delta
-      if (telemetryElapsed >= 0.08) {
-        updateTelemetry(world)
-        telemetryElapsed = 0
-      }
-
-      if (inViewRef.current) {
-        animationFrame = window.requestAnimationFrame(tick)
-      } else {
-        animationFrame = 0
-      }
-    }
-
-    rebuildRef.current = rebuildWorld
-    rebuildWorld()
-
-    const resizeObserver = new ResizeObserver(() => {
-      window.cancelAnimationFrame(resizeFrame)
-      resizeFrame = window.requestAnimationFrame(() => {
-        const bounds = stage.getBoundingClientRect()
-        if (
-          Math.abs(bounds.width - lastWidth) > 1 ||
-          Math.abs(bounds.height - lastHeight) > 1
-        ) {
-          rebuildWorld()
-        }
-      })
-    })
-    resizeObserver.observe(stage)
-
-    const handleNativeTouchGuard = (event: TouchEvent) => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[data-verlet-badge]')
-      ) {
-        event.preventDefault()
-      }
-    }
-    stage.addEventListener('touchstart', handleNativeTouchGuard, {
-      passive: false,
-    })
-    stage.addEventListener('touchmove', handleNativeTouchGuard, {
-      passive: false,
-    })
-
-    const resumeAnimation = () => {
-      if (
-        disposed ||
-        !world ||
-        !inViewRef.current ||
-        animationFrame
-      ) {
-        return
-      }
-      world.lastFrame = performance.now()
-      animationFrame = window.requestAnimationFrame(tick)
-    }
-    resumeAnimationRef.current = resumeAnimation
-    resumeAnimation()
-
-    return () => {
-      disposed = true
-      window.cancelAnimationFrame(animationFrame)
-      window.cancelAnimationFrame(resizeFrame)
-      resizeObserver.disconnect()
-      stage.removeEventListener('touchstart', handleNativeTouchGuard)
-      stage.removeEventListener('touchmove', handleNativeTouchGuard)
-      delete document.documentElement.dataset.sandboxDragging
-      if (activeTouchMoveGuard) {
-        document.removeEventListener('touchmove', activeTouchMoveGuard)
-        activeTouchMoveGuard = null
-      }
-      lenisRef.current?.start()
-      particlePool?.clear()
-      particlePool = null
-      lightningPool.clear()
-      setParticleSourceCount('verlet-vfx-particles', 0)
-      const particleCanvas = particleCanvasRef.current
-      if (particleCanvas) {
-        particleContext?.clearRect(
-          0,
-          0,
-          particleCanvas.clientWidth,
-          particleCanvas.clientHeight,
-        )
-        particleCanvas.width = 0
-        particleCanvas.height = 0
-      }
-      stage.style.setProperty('--vfx-light-opacity', '0')
-      particleContext = null
-      worldRef.current = null
-      rebuildRef.current = () => undefined
-      resumeAnimationRef.current = () => undefined
-    }
-  }, [reducedMotion, windAmplitude])
-
-  const pointerPosition = (
-    event: ReactPointerEvent<HTMLElement>,
-  ) => {
+  const pointerPosition = (event: ReactPointerEvent<HTMLElement>) => {
     const bounds = stageRef.current?.getBoundingClientRect()
     if (!bounds) return { x: 0, y: 0 }
     return {
@@ -1561,12 +147,15 @@ export function VerletLanyard({
     badgeIndex: number,
     event: ReactPointerEvent<HTMLButtonElement>,
   ) => {
+    if (activeDragRef.current) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
     const world = worldRef.current
     const stage = stageRef.current
     if (!world || !stage) return
 
     event.preventDefault()
+    interactionUntilRef.current = performance.now() + 2000
+    resumeAnimationRef.current()
     if (soundEnabled) {
       void soundEngine.unlock()
       soundEngine.playCardActivate()
@@ -1587,20 +176,15 @@ export function VerletLanyard({
 
     if (badge.attached) {
       const endpoint =
-        world.lanyards[badgeIndex].points[
-          world.lanyards[badgeIndex].points.length - 1
-        ]
+        world.lanyards[badgeIndex].points[world.lanyards[badgeIndex].points.length - 1]
       endpoint.pinned = true
     }
     if (statusRef.current) {
-      statusRef.current.textContent =
-        t.sandbox.verlet.status.tensionApplied
+      statusRef.current.textContent = t.sandbox.verlet.status.tensionApplied
     }
   }
 
-  const handlePointerMove = (
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) => {
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = activeDragRef.current
     const world = worldRef.current
     if (!drag || !world || drag.pointerId !== event.pointerId) return
@@ -1617,10 +201,8 @@ export function VerletLanyard({
           world.lanyards[drag.badgeIndex].points.length - 1
         ]
       const centerOffset = badge.halfHeight + 3
-      const targetAnchorX =
-        targetCenterX + Math.sin(badge.angle) * centerOffset
-      const targetAnchorY =
-        targetCenterY - Math.cos(badge.angle) * centerOffset
+      const targetAnchorX = targetCenterX + Math.sin(badge.angle) * centerOffset
+      const targetAnchorY = targetCenterY - Math.cos(badge.angle) * centerOffset
       endpoint.previousX = endpoint.x
       endpoint.previousY = endpoint.y
       endpoint.x = targetAnchorX
@@ -1642,7 +224,8 @@ export function VerletLanyard({
     const world = worldRef.current
     if (!drag || !world || drag.pointerId !== event.pointerId) return
 
-      activeDragRef.current = null
+    activeDragRef.current = null
+    interactionUntilRef.current = performance.now() + 2000
     const badge = world.badges[drag.badgeIndex]
     if (badge.attached) {
       const endpoint =
@@ -1656,12 +239,38 @@ export function VerletLanyard({
     if (stage?.hasPointerCapture(event.pointerId)) {
       stage.releasePointerCapture(event.pointerId)
     }
-    badgeRefs.current[drag.badgeIndex]?.setAttribute(
-      'data-dragging',
-      'false',
-    )
+    badgeRefs.current[drag.badgeIndex]?.setAttribute('data-dragging', 'false')
     if (stage) setSandboxDragLock(stage, false)
-    lenisRef.current?.start()
+    if (!isScrollLocked()) lenisRef.current?.start()
+  }
+
+  const nudgeBadge = (dx: number, dy: number) => {
+    interactionUntilRef.current = performance.now() + 2000
+    const world = worldRef.current
+    if (!world) return
+    const badge = world.badges[selectedBadge]
+    if (badge.attached) {
+      const points = world.lanyards[selectedBadge].points
+      const endpoint = points[points.length - 1]
+      endpoint.x += dx
+      endpoint.y += dy
+      endpoint.previousX = endpoint.x - dx * 0.25
+      endpoint.previousY = endpoint.y - dy * 0.25
+    } else {
+      badge.centerX = clamp(
+        badge.centerX + dx,
+        badge.halfWidth,
+        world.width - badge.halfWidth,
+      )
+      badge.centerY = clamp(
+        badge.centerY + dy,
+        badge.halfHeight,
+        world.floorY - badge.halfHeight,
+      )
+      badge.velocityX = dx * 4
+      badge.velocityY = dy * 4
+    }
+    resumeAnimationRef.current()
   }
 
   return (
@@ -1733,11 +342,7 @@ export function VerletLanyard({
             aria-hidden="true"
             className="sandbox-grid pointer-events-none absolute inset-0 opacity-55"
           />
-          <div
-            aria-hidden="true"
-            data-verlet-grid-light
-            className="vfx-grid-light"
-          />
+          <div aria-hidden="true" data-verlet-grid-light className="vfx-grid-light" />
           <div
             aria-hidden="true"
             data-verlet-lightfield
@@ -1750,11 +355,7 @@ export function VerletLanyard({
 
           <div className="pointer-events-none absolute inset-x-3 top-3 z-40 flex items-start justify-between gap-3 sm:inset-x-5 sm:top-4">
             <div className="flex min-w-[160px] items-center gap-2 rounded border border-white/[0.08] bg-black/20 px-2.5 py-2 font-mono text-[11px] text-[var(--text-secondary)] backdrop-blur-md sm:min-w-[240px]">
-              <Wind
-                size={12}
-                strokeWidth={1.5}
-                className="shrink-0 text-signal/75"
-              />
+              <Wind size={12} strokeWidth={1.5} className="shrink-0 text-signal/75" />
               <span
                 ref={statusRef}
                 data-sandbox-status
@@ -1787,12 +388,8 @@ export function VerletLanyard({
               className="pointer-events-auto inline-flex h-10 min-w-[96px] shrink-0 items-center justify-center gap-2 rounded border border-signal/30 bg-signal/[0.07] px-3 font-mono text-[11px] text-frost transition-colors hover:border-signal/55 hover:bg-signal/[0.12] sm:min-w-[156px]"
             >
               <RefreshCw size={12} strokeWidth={1.7} />
-              <span className="hidden sm:inline">
-                {t.sandbox.verlet.reforge.long}
-              </span>
-              <span className="sm:hidden">
-                {t.sandbox.verlet.reforge.short}
-              </span>
+              <span className="hidden sm:inline">{t.sandbox.verlet.reforge.long}</span>
+              <span className="sm:hidden">{t.sandbox.verlet.reforge.short}</span>
             </button>
           </div>
 
@@ -1802,13 +399,7 @@ export function VerletLanyard({
             preserveAspectRatio="none"
           >
             <defs>
-              <linearGradient
-                id="lanyard-clip-metal"
-                x1="8%"
-                y1="0%"
-                x2="92%"
-                y2="100%"
-              >
+              <linearGradient id="lanyard-clip-metal" x1="8%" y1="0%" x2="92%" y2="100%">
                 <stop offset="0%" stopColor="#f5fbfc" />
                 <stop offset="18%" stopColor="#637178" />
                 <stop offset="38%" stopColor="#dbe6e8" />
@@ -2002,12 +593,7 @@ export function VerletLanyard({
                     strokeOpacity="0.42"
                     strokeWidth="0.55"
                   />
-                  <circle
-                    cy="-6.9"
-                    r="0.8"
-                    fill="#f8fdff"
-                    fillOpacity="0.9"
-                  />
+                  <circle cy="-6.9" r="0.8" fill="#f8fdff" fillOpacity="0.9" />
                 </g>
               </g>
             ))}
@@ -2032,10 +618,9 @@ export function VerletLanyard({
           {BADGE_SPECS.map((spec, index) => {
             const Icon = spec.icon
             const badgeCopy = t.sandbox.verlet.badges[spec.id]
-            const dragLabel = formatTranslation(
-              t.sandbox.verlet.dragBadge,
-              { badge: badgeCopy.title },
-            )
+            const dragLabel = formatTranslation(t.sandbox.verlet.dragBadge, {
+              badge: badgeCopy.title,
+            })
             const accessibleLabel =
               `${badgeCopy.eyebrow}${badgeCopy.title}` +
               `${badgeCopy.subtitle}: ${dragLabel}`
@@ -2050,10 +635,10 @@ export function VerletLanyard({
                 data-dragging="false"
                 data-detached="false"
                 aria-label={accessibleLabel}
+                onFocus={() => setSelectedBadge(index)}
+                onClick={() => setSelectedBadge(index)}
                 title={dragLabel}
-                onPointerDown={(event) =>
-                  handleBadgePointerDown(index, event)
-                }
+                onPointerDown={(event) => handleBadgePointerDown(index, event)}
                 onDragStart={(event) => event.preventDefault()}
                 style={
                   {
@@ -2077,10 +662,7 @@ export function VerletLanyard({
                     className="grid size-5 shrink-0 place-items-center rounded-[3px] border border-white/10 bg-black/25 sm:size-6"
                     style={{ color: spec.accent }}
                   >
-                    <Icon
-                      className="size-3 sm:size-3.5"
-                      strokeWidth={1.4}
-                    />
+                    <Icon className="size-3 sm:size-3.5" strokeWidth={1.4} />
                   </span>
                   <span className="font-mono text-[11px] text-[var(--text-secondary)]">
                     {badgeCopy.eyebrow}
@@ -2115,7 +697,11 @@ export function VerletLanyard({
             <span className="flex items-center gap-1.5">
               <Gauge size={10} strokeWidth={1.5} />
               {t.sandbox.verlet.telemetry.strain}
-              <span ref={strainRef} data-sandbox-strain className="text-[var(--text-primary)]">
+              <span
+                ref={strainRef}
+                data-sandbox-strain
+                className="text-[var(--text-primary)]"
+              >
                 0.00x
               </span>
             </span>
@@ -2130,6 +716,35 @@ export function VerletLanyard({
           <span className="pointer-events-none absolute bottom-2 right-3 z-40 font-mono text-[11px] text-[var(--text-secondary)] sm:right-5">
             {t.sandbox.verlet.telemetry.solver}
           </span>
+        </div>
+        <div
+          className="mt-4 flex flex-wrap items-end gap-4 border border-white/10 bg-black/25 p-4"
+          data-verlet-alternative-controls
+        >
+          <div>
+            <label
+              htmlFor={badgeSelectId}
+              className="mb-2 block text-xs text-[var(--text-secondary)]"
+            >
+              {locale === 'zh' ? '选择吊牌' : 'Choose a badge'}
+            </label>
+            <select
+              id={badgeSelectId}
+              value={selectedBadge}
+              onChange={(event) => setSelectedBadge(Number(event.target.value))}
+              className="min-h-11 max-w-full border border-white/20 bg-void px-3 text-sm text-frost"
+            >
+              {BADGE_SPECS.map((spec, index) => (
+                <option value={index} key={spec.id}>
+                  {t.sandbox.verlet.badges[spec.id].title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <DirectionalControls
+            label={locale === 'zh' ? '无需拖拽：推动吊牌' : 'Push badge without dragging'}
+            onMove={nudgeBadge}
+          />
         </div>
       </div>
     </section>

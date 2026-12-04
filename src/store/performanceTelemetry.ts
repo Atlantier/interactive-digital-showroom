@@ -1,4 +1,8 @@
-export interface PerformanceTelemetrySnapshot {
+interface PerformanceTelemetrySnapshot {
+  drawCalls: number
+  triangles: number
+  geometries: number
+  textures: number
   fps: number
   frameTimeMs: number
   activeParticles: number
@@ -8,7 +12,7 @@ export interface PerformanceTelemetrySnapshot {
   memorySupported: boolean
 }
 
-export interface MemoryHistoryWindow {
+interface MemoryHistoryWindow {
   values: Float32Array
   count: number
   start: number
@@ -18,6 +22,10 @@ export interface MemoryHistoryWindow {
 const MEMORY_HISTORY_LENGTH = 64
 
 const metrics: PerformanceTelemetrySnapshot = {
+  drawCalls: 0,
+  triangles: 0,
+  geometries: 0,
+  textures: 0,
   fps: 0,
   frameTimeMs: 0,
   activeParticles: 0,
@@ -127,4 +135,31 @@ export function readPerformanceTelemetry() {
 
 export function readMemoryHistoryWindow() {
   return memoryWindow
+}
+
+interface RendererSample {
+  drawCalls: number
+  triangles: number
+  geometries: number
+  textures: number
+}
+
+const rendererSamples = new Map<HTMLCanvasElement, RendererSample>()
+
+export function setRendererTelemetry(
+  canvas: HTMLCanvasElement,
+  sample: RendererSample | null,
+) {
+  if (sample) rendererSamples.set(canvas, sample)
+  else rendererSamples.delete(canvas)
+  metrics.drawCalls = 0
+  metrics.triangles = 0
+  metrics.geometries = 0
+  metrics.textures = 0
+  for (const value of rendererSamples.values()) {
+    metrics.drawCalls += value.drawCalls
+    metrics.triangles += value.triangles
+    metrics.geometries += value.geometries
+    metrics.textures += value.textures
+  }
 }

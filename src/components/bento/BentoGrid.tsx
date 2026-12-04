@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowDownToLine,
   Box,
   CircleDot,
   Pause,
@@ -422,6 +423,7 @@ function TerminalCard() {
   const [commandInput, setCommandInput] = useState('')
   const [history, setHistory] = useState<TerminalHistoryItem[]>([])
   const [bootCleared, setBootCleared] = useState(false)
+  const [followOutput, setFollowOutput] = useState(true)
   const bootComplete =
     reducedMotion ||
     (lineIndex === terminalLines.length - 1 &&
@@ -459,9 +461,9 @@ function TerminalCard() {
 
   useEffect(() => {
     const output = outputRef.current
-    if (!output) return
+    if (!output || !followOutput) return
     output.scrollTop = output.scrollHeight
-  }, [bootCleared, characterIndex, history, lineIndex])
+  }, [bootCleared, characterIndex, followOutput, history, lineIndex])
 
   const handleCommand = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -542,18 +544,42 @@ function TerminalCard() {
         </div>
 
         <div className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-sm border border-white/[0.07] bg-black/40 font-mono text-[11px]">
-          <div className="flex items-center gap-1.5 border-b border-white/[0.06] px-3 py-2">
+          <div className="flex items-center gap-1.5 border-b border-white/[0.06] px-3">
             <span className="size-1.5 rounded-full bg-[#ff6b6b]/70" />
             <span className="size-1.5 rounded-full bg-amber/70" />
             <span className="size-1.5 rounded-full bg-signal/70" />
             <span className="ml-auto text-[11px] text-[var(--text-secondary)]">
               {terminalCopy.fileName}
             </span>
+            <button
+              type="button"
+              aria-label={terminalCopy.followOutput}
+              aria-pressed={followOutput}
+              className="grid size-8 shrink-0 place-items-center text-mist outline-none focus-visible:ring-1 focus-visible:ring-signal/60 aria-pressed:text-signal"
+              onClick={() => {
+                setFollowOutput(true)
+                const output = outputRef.current
+                if (output) output.scrollTop = output.scrollHeight
+              }}
+            >
+              <ArrowDownToLine size={13} aria-hidden="true" />
+            </button>
           </div>
 
           <div
             ref={outputRef}
-            className="terminal-scrollbar min-h-0 flex-1 overflow-y-auto px-3 py-2 leading-4"
+            role="region"
+            aria-label={terminalCopy.outputAria}
+            tabIndex={0}
+            data-lenis-prevent
+            onFocus={() => setFollowOutput(false)}
+            onScroll={(event) => {
+              const { clientHeight, scrollHeight, scrollTop } = event.currentTarget
+              if (scrollHeight - clientHeight - scrollTop > 4) {
+                setFollowOutput(false)
+              }
+            }}
+            className="terminal-scrollbar min-h-0 flex-1 overflow-y-auto px-3 py-2 leading-4 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-signal/60"
           >
             {!bootCleared && (
               <div className="space-y-0.5 text-[var(--text-secondary)]">

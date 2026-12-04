@@ -78,3 +78,32 @@ test.describe('@a11y accessibility gate', () => {
     await expectNoAccessibilityViolations(page)
   })
 })
+
+
+test('@a11y static technical case dialog has no accessibility violations', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('node01:graphics-runtime-disabled', JSON.stringify({ disabled: true, reason: 'manual' })))
+  await gotoShowroom(page)
+  await page.locator('header nav a[href="#gallery"]').click()
+  const trigger = page.locator('[data-open-case-study="prism-caustics"]')
+  await trigger.scrollIntoViewIfNeeded(); await trigger.click()
+  await expect(page.locator('[data-case-study-section="objective"]')).toBeVisible()
+  await expectNoAccessibilityViolations(page)
+})
+
+test('@a11y mobile parameter and case panels have no accessibility violations', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await gotoShowroom(page); await openPrismDarkroom(page)
+  await expectNoAccessibilityViolations(page)
+  await page.locator('[data-darkroom-tab-button="case"]').click()
+  await expect(page.locator('[data-darkroom-case-panel] [data-case-study-section="objective"]')).toBeVisible()
+  await expectNoAccessibilityViolations(page)
+})
+
+test('@a11y graph recovery remains a keyboard accessible dialog', async ({ page }) => {
+  await gotoShowroom(page); await openPrismDarkroom(page)
+  await page.locator('[data-gallery-shared-canvas] canvas').evaluate((canvas) => canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })))
+  const disable = page.locator('[data-webgl-context-disable]')
+  await expect(disable).toBeVisible()
+  await disable.focus(); await expect(disable).toBeFocused()
+  await expectNoAccessibilityViolations(page)
+})

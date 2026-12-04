@@ -1,10 +1,6 @@
+import { diagnosticsEnabled } from '../../../utils/diagnostics'
 import { useFrame, useThree } from '@react-three/fiber'
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  type RefObject,
-} from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { getVfxPreset } from '../../../data/vfxPresets'
 import { useAppStore } from '../../../store/useAppStore'
@@ -13,8 +9,11 @@ import {
   type ExhibitMeta,
   type ParticleManifold,
 } from '../../../store/useGalleryStore'
-import { getEffectiveGalleryTimeScale } from '../../../utils/motionPreferences'
-import type { GalleryPointerState } from '../OpticalExhibitScene'
+import {
+  getEffectiveGalleryTimeScale,
+  getAmbientMotionTime,
+} from '../../../utils/motionPreferences'
+import type { GalleryPointerState } from '../gallerySceneTypes'
 
 const PARTICLE_COUNT = 20_000
 const TAU = Math.PI * 2
@@ -388,33 +387,22 @@ let seedCache: Float32Array | null = null
 
 function random(index: number, salt: number) {
   let seed =
-    Math.imul(index + 0x9e3779b9, 0x85ebca6b) ^
-    Math.imul(salt + 0xc2b2ae35, 0x27d4eb2f)
+    Math.imul(index + 0x9e3779b9, 0x85ebca6b) ^ Math.imul(salt + 0xc2b2ae35, 0x27d4eb2f)
   seed = Math.imul(seed ^ (seed >>> 16), 0x7feb352d)
   seed = Math.imul(seed ^ (seed >>> 15), 0x846ca68b)
   return ((seed ^ (seed >>> 16)) >>> 0) / 0x1_0000_0000
 }
 
 function smoothstep(min: number, max: number, value: number) {
-  const normalized = Math.min(
-    1,
-    Math.max(0, (value - min) / Math.max(0.0001, max - min)),
-  )
+  const normalized = Math.min(1, Math.max(0, (value - min) / Math.max(0.0001, max - min)))
   return normalized * normalized * (3 - 2 * normalized)
 }
 
 function getShockEnvelope(progress: number) {
-  return (
-    smoothstep(0, 0.14, progress) *
-    (1 - smoothstep(0.14, 1, progress))
-  )
+  return smoothstep(0, 0.14, progress) * (1 - smoothstep(0.14, 1, progress))
 }
 
-function normalizeVector(
-  x: number,
-  y: number,
-  z: number,
-): [number, number, number] {
+function normalizeVector(x: number, y: number, z: number): [number, number, number] {
   const length = Math.hypot(x, y, z) || 1
   return [x / length, y / length, z / length]
 }
@@ -447,119 +435,77 @@ function createManifoldSet(): ManifoldSet {
 
     const mobiusU = (index * GOLDEN_ANGLE) % TAU
     const mobiusV = (random(index, 2) * 2 - 1) * 0.34
-    const mobiusRadius =
-      0.7 + mobiusV * 0.36 * Math.cos(mobiusU * 0.5)
-    mobius.positions[offset] =
-      Math.cos(mobiusU) * mobiusRadius
-    mobius.positions[offset + 1] =
-      mobiusV * 0.62 * Math.sin(mobiusU * 0.5)
-    mobius.positions[offset + 2] =
-      Math.sin(mobiusU) * mobiusRadius
+    const mobiusRadius = 0.7 + mobiusV * 0.36 * Math.cos(mobiusU * 0.5)
+    mobius.positions[offset] = Math.cos(mobiusU) * mobiusRadius
+    mobius.positions[offset + 1] = mobiusV * 0.62 * Math.sin(mobiusU * 0.5)
+    mobius.positions[offset + 2] = Math.sin(mobiusU) * mobiusRadius
     mobius.density[index] =
-      0.18 +
-      0.7 *
-        Math.abs(Math.cos(mobiusU * 0.5)) +
-      Math.abs(mobiusV) * 0.34
+      0.18 + 0.7 * Math.abs(Math.cos(mobiusU * 0.5)) + Math.abs(mobiusV) * 0.34
 
     const helixT = random(index, 3) * TAU * 4.1
-    const helixY =
-      (helixT / (TAU * 4.1) - 0.5) * 1.42
+    const helixY = (helixT / (TAU * 4.1) - 0.5) * 1.42
     const helixStrand = index % 2
     const bridge = index % 6 === 0
     const bridgeAmount = random(index, 4) * 2 - 1
     const helixRadius = 0.29
     if (bridge) {
-      helix.positions[offset] =
-        Math.cos(helixT) * helixRadius * bridgeAmount
+      helix.positions[offset] = Math.cos(helixT) * helixRadius * bridgeAmount
       helix.positions[offset + 1] = helixY
-      helix.positions[offset + 2] =
-        Math.sin(helixT) * helixRadius * bridgeAmount
-      helix.density[index] =
-        0.3 + (1 - Math.abs(bridgeAmount)) * 0.7
+      helix.positions[offset + 2] = Math.sin(helixT) * helixRadius * bridgeAmount
+      helix.density[index] = 0.3 + (1 - Math.abs(bridgeAmount)) * 0.7
     } else {
-      const strandPhase =
-        helixT + helixStrand * Math.PI
-      helix.positions[offset] =
-        Math.cos(strandPhase) * helixRadius
-      helix.positions[offset + 1] =
-        helixY + (seed - 0.5) * 0.022
-      helix.positions[offset + 2] =
-        Math.sin(strandPhase) * helixRadius
+      const strandPhase = helixT + helixStrand * Math.PI
+      helix.positions[offset] = Math.cos(strandPhase) * helixRadius
+      helix.positions[offset + 1] = helixY + (seed - 0.5) * 0.022
+      helix.positions[offset + 2] = Math.sin(strandPhase) * helixRadius
       helix.density[index] = 0.42 + seed * 0.38
     }
 
     const knotT = random(index, 5) * TAU
     const knotScale = 0.215
-    const knotX =
-      (Math.sin(knotT) + 2 * Math.sin(2 * knotT)) *
-      knotScale
-    const knotY =
-      (Math.cos(knotT) - 2 * Math.cos(2 * knotT)) *
-      knotScale
-    const knotZ =
-      -Math.sin(3 * knotT) * knotScale
+    const knotX = (Math.sin(knotT) + 2 * Math.sin(2 * knotT)) * knotScale
+    const knotY = (Math.cos(knotT) - 2 * Math.cos(2 * knotT)) * knotScale
+    const knotZ = -Math.sin(3 * knotT) * knotScale
     const tangent = normalizeVector(
       Math.cos(knotT) + 4 * Math.cos(2 * knotT),
       -Math.sin(knotT) + 4 * Math.sin(2 * knotT),
       -3 * Math.cos(3 * knotT),
     )
-    let knotNormal = normalizeVector(
-      -tangent[2],
-      0.22,
-      tangent[0],
-    )
+    let knotNormal = normalizeVector(-tangent[2], 0.22, tangent[0])
     const knotBinormal = normalizeVector(
-      tangent[1] * knotNormal[2] -
-        tangent[2] * knotNormal[1],
-      tangent[2] * knotNormal[0] -
-        tangent[0] * knotNormal[2],
-      tangent[0] * knotNormal[1] -
-        tangent[1] * knotNormal[0],
+      tangent[1] * knotNormal[2] - tangent[2] * knotNormal[1],
+      tangent[2] * knotNormal[0] - tangent[0] * knotNormal[2],
+      tangent[0] * knotNormal[1] - tangent[1] * knotNormal[0],
     )
     knotNormal = normalizeVector(
-      knotBinormal[1] * tangent[2] -
-        knotBinormal[2] * tangent[1],
-      knotBinormal[2] * tangent[0] -
-        knotBinormal[0] * tangent[2],
-      knotBinormal[0] * tangent[1] -
-        knotBinormal[1] * tangent[0],
+      knotBinormal[1] * tangent[2] - knotBinormal[2] * tangent[1],
+      knotBinormal[2] * tangent[0] - knotBinormal[0] * tangent[2],
+      knotBinormal[0] * tangent[1] - knotBinormal[1] * tangent[0],
     )
     const tubeAngle = random(index, 6) * TAU
     const tubeRadius = Math.sqrt(random(index, 7)) * 0.064
     trefoil.positions[offset] =
       knotX +
-      (Math.cos(tubeAngle) * knotNormal[0] +
-        Math.sin(tubeAngle) * knotBinormal[0]) *
+      (Math.cos(tubeAngle) * knotNormal[0] + Math.sin(tubeAngle) * knotBinormal[0]) *
         tubeRadius
     trefoil.positions[offset + 1] =
       knotY +
-      (Math.cos(tubeAngle) * knotNormal[1] +
-        Math.sin(tubeAngle) * knotBinormal[1]) *
+      (Math.cos(tubeAngle) * knotNormal[1] + Math.sin(tubeAngle) * knotBinormal[1]) *
         tubeRadius
     trefoil.positions[offset + 2] =
       knotZ +
-      (Math.cos(tubeAngle) * knotNormal[2] +
-        Math.sin(tubeAngle) * knotBinormal[2]) *
+      (Math.cos(tubeAngle) * knotNormal[2] + Math.sin(tubeAngle) * knotBinormal[2]) *
         tubeRadius
-    trefoil.density[index] =
-      0.34 + Math.sqrt(random(index, 8)) * 0.64
+    trefoil.density[index] = 0.34 + Math.sqrt(random(index, 8)) * 0.64
 
-    const fibonacciY =
-      1 - (2 * (index + 0.5)) / PARTICLE_COUNT
-    const fibonacciRadius = Math.sqrt(
-      Math.max(0, 1 - fibonacciY * fibonacciY),
-    )
+    const fibonacciY = 1 - (2 * (index + 0.5)) / PARTICLE_COUNT
+    const fibonacciRadius = Math.sqrt(Math.max(0, 1 - fibonacciY * fibonacciY))
     const fibonacciTheta = index * GOLDEN_ANGLE
-    const shell =
-      0.72 + (index % 19 === 0 ? random(index, 9) * 0.11 : 0)
-    fibonacci.positions[offset] =
-      Math.cos(fibonacciTheta) * fibonacciRadius * shell
+    const shell = 0.72 + (index % 19 === 0 ? random(index, 9) * 0.11 : 0)
+    fibonacci.positions[offset] = Math.cos(fibonacciTheta) * fibonacciRadius * shell
     fibonacci.positions[offset + 1] = fibonacciY * shell
-    fibonacci.positions[offset + 2] =
-      Math.sin(fibonacciTheta) * fibonacciRadius * shell
-    fibonacci.density[index] =
-      0.2 +
-      Math.abs(Math.sin(fibonacciTheta * 5.0)) * 0.64
+    fibonacci.positions[offset + 2] = Math.sin(fibonacciTheta) * fibonacciRadius * shell
+    fibonacci.density[index] = 0.2 + Math.abs(Math.sin(fibonacciTheta * 5.0)) * 0.64
 
     const gridSize = 13
     const gridX = (index * 37) % gridSize
@@ -572,18 +518,16 @@ function createManifoldSet(): ManifoldSet {
       waferX *= radialScale
       waferZ *= radialScale
     }
-    const pillarHeight =
-      0.055 + random(gridX * 31 + gridZ, 10) * 0.52
+    const pillarHeight = 0.055 + random(gridX * 31 + gridZ, 10) * 0.52
     const pillarParticle = index % 5 !== 0
     wafer.positions[offset] = waferX
     wafer.positions[offset + 1] = pillarParticle
       ? -0.33 + random(index, 11) * pillarHeight
       : -0.33 + random(index, 12) * 0.012
     wafer.positions[offset + 2] = waferZ
-    wafer.density[index] =
-      pillarParticle
-        ? 0.38 + pillarHeight
-        : 0.14 + random(index, 13) * 0.2
+    wafer.density[index] = pillarParticle
+      ? 0.38 + pillarHeight
+      : 0.14 + random(index, 13) * 0.2
   }
 
   return {
@@ -616,29 +560,23 @@ function getSeedBuffer() {
 export function ParticleMorphExhibit({
   exhibit,
   pointerRef,
-  mode = 'pedestal',
 }: {
   exhibit: ExhibitMeta
   pointerRef: RefObject<GalleryPointerState>
-  mode?: 'pedestal' | 'darkroom'
 }) {
   const gl = useThree((state) => state.gl)
   const camera = useThree((state) => state.camera)
-  const performanceTier = useAppStore(
-    (state) => state.performanceTier,
-  )
+  const performanceTier = useAppStore((state) => state.performanceTier)
   const vfxPreset = useAppStore((state) => state.vfxPreset)
   const palette = useMemo(() => getVfxPreset(vfxPreset), [vfxPreset])
-  const manifold = useGalleryStore(
-    (state) => state.particleManifold,
-  )
+  const manifold = useGalleryStore((state) => state.particleManifold)
   const manifolds = useMemo(getManifoldSet, [])
   const seeds = useMemo(getSeedBuffer, [])
   const phase = exhibit.params.phase ?? 1.2
   const coupling = exhibit.params.coupling ?? 0.64
   const flow = exhibit.params.flow ?? 0.82
   const gain = exhibit.params.gain ?? 1.24
-  const displayScale = mode === 'darkroom' ? 1.24 : 0.98
+  const displayScale = 1.24
   const forceMath = useMemo(
     () => ({
       raycaster: new THREE.Raycaster(),
@@ -665,8 +603,7 @@ export function ParticleMorphExhibit({
   const singularityRef = useRef<THREE.Group>(null)
   const accretionSpinRef = useRef<THREE.Group>(null)
   const shockwaveRef = useRef<THREE.Mesh>(null)
-  const shockwaveMaterialRef =
-    useRef<THREE.MeshBasicMaterial>(null)
+  const shockwaveMaterialRef = useRef<THREE.MeshBasicMaterial>(null)
   const forceLightRef = useRef<THREE.PointLight>(null)
   const initial = manifolds[initialManifoldRef.current]
   const geometry = useMemo(() => {
@@ -675,45 +612,46 @@ export function ParticleMorphExhibit({
     const positionB = new Float32Array(initial.positions)
     const densityA = new Float32Array(initial.density)
     const densityB = new Float32Array(initial.density)
-    const position = new THREE.BufferAttribute(
-      positionA,
-      3,
-    )
+    const position = new THREE.BufferAttribute(positionA, 3)
     position.setUsage(THREE.DynamicDrawUsage)
     buffer.setAttribute('position', position)
     buffer.setAttribute('aPositionA', position)
     buffer.setAttribute(
       'aPositionB',
-      new THREE.BufferAttribute(positionB, 3).setUsage(
-        THREE.DynamicDrawUsage,
-      ),
+      new THREE.BufferAttribute(positionB, 3).setUsage(THREE.DynamicDrawUsage),
     )
     buffer.setAttribute(
       'aDensityA',
-      new THREE.BufferAttribute(densityA, 1).setUsage(
-        THREE.DynamicDrawUsage,
-      ),
+      new THREE.BufferAttribute(densityA, 1).setUsage(THREE.DynamicDrawUsage),
     )
     buffer.setAttribute(
       'aDensityB',
-      new THREE.BufferAttribute(densityB, 1).setUsage(
-        THREE.DynamicDrawUsage,
-      ),
+      new THREE.BufferAttribute(densityB, 1).setUsage(THREE.DynamicDrawUsage),
     )
-    buffer.setAttribute(
-      'aSeed',
-      new THREE.BufferAttribute(seeds, 1),
-    )
+    buffer.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1))
     return buffer
   }, [initial, seeds])
+  useEffect(() => {
+    geometry.setDrawRange(
+      0,
+      performanceTier === 'high' ? PARTICLE_COUNT : PARTICLE_COUNT / 2,
+    )
+    const host = gl.domElement.closest<HTMLElement>('[data-gallery-shared-canvas]')
+    if (host) host.dataset.particleMorphDrawCount = String(geometry.drawRange.count)
+    return () => {
+      if (host) delete host.dataset.particleMorphDrawCount
+    }
+  }, [geometry, performanceTier, gl])
+  const initialUniformsRef = useRef({ flow, coupling, phase, gain })
+  initialUniformsRef.current = { flow, coupling, phase, gain }
   const uniforms = useMemo(
     () => ({
       uTime: { value: 0 },
       uMorphProgress: { value: 1 },
-      uCurlStrength: { value: flow },
-      uCurlScale: { value: 0.72 + coupling * 1.1 },
-      uPhase: { value: phase },
-      uGlow: { value: gain },
+      uCurlStrength: { value: initialUniformsRef.current.flow },
+      uCurlScale: { value: 0.72 + initialUniformsRef.current.coupling * 1.1 },
+      uPhase: { value: initialUniformsRef.current.phase },
+      uGlow: { value: initialUniformsRef.current.gain },
       uForceCharge: { value: 0 },
       uShockProgress: { value: 1 },
       uShockStrength: { value: 1 },
@@ -740,18 +678,10 @@ export function ParticleMorphExhibit({
     if (currentManifoldRef.current === manifold) return
     const from = manifolds[currentManifoldRef.current]
     const target = manifolds[manifold]
-    const positionA = geometry.getAttribute(
-      'aPositionA',
-    ) as THREE.BufferAttribute
-    const positionB = geometry.getAttribute(
-      'aPositionB',
-    ) as THREE.BufferAttribute
-    const densityA = geometry.getAttribute(
-      'aDensityA',
-    ) as THREE.BufferAttribute
-    const densityB = geometry.getAttribute(
-      'aDensityB',
-    ) as THREE.BufferAttribute
+    const positionA = geometry.getAttribute('aPositionA') as THREE.BufferAttribute
+    const positionB = geometry.getAttribute('aPositionB') as THREE.BufferAttribute
+    const densityA = geometry.getAttribute('aDensityA') as THREE.BufferAttribute
+    const densityB = geometry.getAttribute('aDensityB') as THREE.BufferAttribute
     positionA.array.set(from.positions)
     positionB.array.set(target.positions)
     densityA.array.set(from.density)
@@ -770,22 +700,17 @@ export function ParticleMorphExhibit({
     target.uCurlStrength.value = flow
     target.uCurlScale.value = 0.72 + coupling * 1.1
     target.uPhase.value = phase
-    target.uGlow.value =
-      gain * (performanceTier === 'high' ? 1 : 0.86)
+    target.uGlow.value = gain * (performanceTier === 'high' ? 1 : 0.86)
   }, [coupling, flow, gain, performanceTier, phase, uniforms])
 
   useEffect(() => {
-    const host = gl.domElement.closest<HTMLElement>(
-      '[data-gallery-shared-canvas]',
-    )
+    const host = gl.domElement.closest<HTMLElement>('[data-gallery-shared-canvas]')
     if (!host) return
     hostRef.current = host
-    const instanceCount =
-      Number(host.dataset.particleMorphInstances ?? 0) + 1
+    const instanceCount = Number(host.dataset.particleMorphInstances ?? 0) + 1
     host.dataset.particleMorphInstances = String(instanceCount)
     host.dataset.particleMorph = 'gpu-curl-morph'
-    host.dataset.particleMorphShader =
-      'aPositionA,aPositionB,curl-noise'
+    host.dataset.particleMorphShader = 'aPositionA,aPositionB,curl-noise'
     host.dataset.particleMorphCount = String(PARTICLE_COUNT)
     host.dataset.particleMorphTargets = '5'
     host.dataset.particleForce = 'gravity-supernova'
@@ -797,8 +722,7 @@ export function ParticleMorphExhibit({
         Number(host.dataset.particleMorphInstances ?? 1) - 1,
       )
       if (remainingInstances > 0) {
-        host.dataset.particleMorphInstances =
-          String(remainingInstances)
+        host.dataset.particleMorphInstances = String(remainingInstances)
         hostRef.current = null
         return
       }
@@ -824,55 +748,40 @@ export function ParticleMorphExhibit({
   }, [gl, manifold])
 
   useFrame((state, delta) => {
-    const timeScale = getEffectiveGalleryTimeScale(
-      useGalleryStore.getState().timeScale,
-    )
-    const time = state.clock.elapsedTime * timeScale
+    const timeScale = getEffectiveGalleryTimeScale(useGalleryStore.getState().timeScale)
+    const time = getAmbientMotionTime(state.clock.elapsedTime) * timeScale
     const safeDelta = Math.min(delta, 1 / 20)
     const pointer = pointerRef.current
-    const forceActive = pointer.forceActive && pointer.active
+    const forceActive =
+      pointer.manualForceActive || (pointer.forceActive && pointer.active)
     const wasForceActive = forceWasActiveRef.current
     const materialUniforms = materialRef.current?.uniforms
 
     if (pointsRef.current) {
       const pointerInfluence = forceActive ? 0.055 : 1
-      pointsRef.current.rotation.y =
-        time * 0.07 + pointer.u * 0.24 * pointerInfluence
+      pointsRef.current.rotation.y = time * 0.07 + pointer.u * 0.24 * pointerInfluence
       pointsRef.current.rotation.x =
         MANIFOLD_TILT[manifold] +
         Math.sin(time * 0.19) * 0.055 +
         pointer.v * 0.1 * pointerInfluence
-      pointsRef.current.rotation.z =
-        Math.sin(time * 0.13) * 0.025
+      pointsRef.current.rotation.z = Math.sin(time * 0.13) * 0.025
     }
 
     if (forceActive && pointsRef.current) {
       forceMath.pointer.set(pointer.u, pointer.v)
-      forceMath.raycaster.setFromCamera(
-        forceMath.pointer,
-        camera,
-      )
+      forceMath.raycaster.setFromCamera(forceMath.pointer, camera)
       camera.getWorldDirection(forceMath.normal)
-      forceMath.plane.setFromNormalAndCoplanarPoint(
-        forceMath.normal,
-        forceMath.origin,
+      forceMath.plane.setFromNormalAndCoplanarPoint(forceMath.normal, forceMath.origin)
+      const intersection = forceMath.raycaster.ray.intersectPlane(
+        forceMath.plane,
+        forceMath.worldPoint,
       )
-      const intersection =
-        forceMath.raycaster.ray.intersectPlane(
-          forceMath.plane,
-          forceMath.worldPoint,
-        )
       if (intersection) {
         pointsRef.current.updateWorldMatrix(true, false)
         pointsRef.current.worldToLocal(intersection)
         const forceSmoothing =
-          forceChargeRef.current < 0.02
-            ? 1
-            : 1 - Math.exp(-safeDelta * 18)
-        forcePointRef.current.lerp(
-          intersection,
-          forceSmoothing,
-        )
+          forceChargeRef.current < 0.02 ? 1 : 1 - Math.exp(-safeDelta * 18)
+        forcePointRef.current.lerp(intersection, forceSmoothing)
       }
     }
 
@@ -880,26 +789,14 @@ export function ParticleMorphExhibit({
       if (!wasForceActive) {
         shockProgressRef.current = 1
       }
-      forceChargeRef.current = Math.min(
-        1,
-        forceChargeRef.current + safeDelta * 4.2,
-      )
+      forceChargeRef.current = Math.min(1, forceChargeRef.current + safeDelta * 4.2)
     } else {
       if (wasForceActive) {
         shockProgressRef.current = 0.0001
       }
-      forceChargeRef.current = Math.max(
-        0,
-        forceChargeRef.current - safeDelta * 7.5,
-      )
-      if (
-        shockProgressRef.current > 0 &&
-        shockProgressRef.current < 1
-      ) {
-        shockProgressRef.current = Math.min(
-          1,
-          shockProgressRef.current + safeDelta / 1.9,
-        )
+      forceChargeRef.current = Math.max(0, forceChargeRef.current - safeDelta * 7.5)
+      if (shockProgressRef.current > 0 && shockProgressRef.current < 1) {
+        shockProgressRef.current = Math.min(1, shockProgressRef.current + safeDelta / 1.9)
       }
     }
     forceWasActiveRef.current = forceActive
@@ -913,14 +810,11 @@ export function ParticleMorphExhibit({
       materialUniforms.uCurlStrength.value = flow
       materialUniforms.uCurlScale.value = 0.72 + coupling * 1.1
       materialUniforms.uPhase.value = phase
-      materialUniforms.uGlow.value =
-        gain * (performanceTier === 'high' ? 1 : 0.86)
+      materialUniforms.uGlow.value = gain * (performanceTier === 'high' ? 1 : 0.86)
       materialUniforms.uForceCharge.value = forceCharge
       materialUniforms.uShockProgress.value = shockProgress
       materialUniforms.uShockStrength.value = 1
-      materialUniforms.uForcePoint.value.copy(
-        forcePointRef.current,
-      )
+      materialUniforms.uForcePoint.value.copy(forcePointRef.current)
     }
 
     if (morphingRef.current) {
@@ -940,70 +834,43 @@ export function ParticleMorphExhibit({
     if (singularityRef.current) {
       singularityRef.current.visible = forceCharge > 0.012
       singularityRef.current.position.copy(forcePointRef.current)
-      singularityRef.current.scale.setScalar(
-        0.64 + forceCharge * 0.36,
-      )
+      singularityRef.current.scale.setScalar(0.64 + forceCharge * 0.36)
     }
     if (accretionSpinRef.current) {
-      accretionSpinRef.current.rotation.y =
-        time * (2.7 + forceCharge * 2.1)
-      accretionSpinRef.current.rotation.z =
-        Math.sin(time * 1.4) * 0.18
+      accretionSpinRef.current.rotation.y = time * (2.7 + forceCharge * 2.1)
+      accretionSpinRef.current.rotation.z = Math.sin(time * 1.4) * 0.18
     }
     if (forceLightRef.current) {
       forceLightRef.current.position.copy(forcePointRef.current)
-      forceLightRef.current.intensity =
-        forceCharge * (mode === 'darkroom' ? 11 : 7) +
-        shockEnvelope * (mode === 'darkroom' ? 18 : 12)
+      forceLightRef.current.intensity = forceCharge * 11 + shockEnvelope * 18
     }
     if (shockwaveRef.current && shockwaveMaterialRef.current) {
       const shockVisible = shockEnvelope > 0.008
       shockwaveRef.current.visible = shockVisible
       shockwaveRef.current.position.copy(forcePointRef.current)
-      shockwaveRef.current.scale.setScalar(
-        0.24 + shockProgress * 2.7,
-      )
+      shockwaveRef.current.scale.setScalar(0.24 + shockProgress * 2.7)
       shockwaveRef.current.lookAt(camera.position)
-      shockwaveMaterialRef.current.opacity =
-        shockEnvelope * (mode === 'darkroom' ? 0.78 : 0.58)
+      shockwaveMaterialRef.current.opacity = shockEnvelope * 0.78
     }
     if (hotLightARef.current) {
       hotLightARef.current.intensity =
-        (morphingRef.current
-          ? mode === 'darkroom'
-            ? 4.6
-            : 2.8
-          : 0.4) +
-        forceCharge * 3.8 +
-        shockEnvelope * 7.5
+        (morphingRef.current ? 4.6 : 0.4) + forceCharge * 3.8 + shockEnvelope * 7.5
     }
     if (hotLightBRef.current) {
       hotLightBRef.current.intensity =
-        (morphingRef.current
-          ? mode === 'darkroom'
-            ? 4.2
-            : 2.5
-          : 0.35) +
-        forceCharge * 3.2 +
-        shockEnvelope * 6.4
+        (morphingRef.current ? 4.2 : 0.35) + forceCharge * 3.2 + shockEnvelope * 6.4
     }
 
     dataUpdateRef.current += delta
     const host = hostRef.current
-    const ownsLiveTelemetry =
-      host !== null &&
-      (mode === 'darkroom' ||
-        host.dataset.galleryCanvasMode === 'gallery')
-    if (host && ownsLiveTelemetry && dataUpdateRef.current > 0.1) {
+    const ownsLiveTelemetry = host !== null && true
+    if (diagnosticsEnabled && host && ownsLiveTelemetry && dataUpdateRef.current > 0.1) {
       dataUpdateRef.current = 0
-      host.dataset.particleMorphProgress =
-        progressRef.current.toFixed(3)
+      host.dataset.particleMorphProgress = progressRef.current.toFixed(3)
       host.dataset.particleMorphUniform =
-        materialRef.current?.uniforms.uMorphProgress.value.toFixed(3) ??
-        'missing'
+        materialRef.current?.uniforms.uMorphProgress.value.toFixed(3) ?? 'missing'
       host.dataset.particleManifold = manifold
-      host.dataset.particleMorphState =
-        morphingRef.current ? 'morphing' : 'formed'
+      host.dataset.particleMorphState = morphingRef.current ? 'morphing' : 'formed'
       host.dataset.particleForceState = forceActive
         ? forceCharge < 0.92
           ? 'charging'
@@ -1013,29 +880,19 @@ export function ParticleMorphExhibit({
             ? 'supernova'
             : 'reforming'
           : 'idle'
-      host.dataset.particleForceCharge =
-        forceCharge.toFixed(3)
+      host.dataset.particleForceCharge = forceCharge.toFixed(3)
       host.dataset.particleForceUniform =
-        materialRef.current?.uniforms.uForceCharge.value.toFixed(3) ??
-        'missing'
-      host.dataset.particleShockProgress =
-        shockProgress.toFixed(3)
-      host.dataset.particleForceX =
-        forcePointRef.current.x.toFixed(3)
-      host.dataset.particleForceY =
-        forcePointRef.current.y.toFixed(3)
-      host.dataset.particleForceZ =
-        forcePointRef.current.z.toFixed(3)
+        materialRef.current?.uniforms.uForceCharge.value.toFixed(3) ?? 'missing'
+      host.dataset.particleShockProgress = shockProgress.toFixed(3)
+      host.dataset.particleForceX = forcePointRef.current.x.toFixed(3)
+      host.dataset.particleForceY = forcePointRef.current.y.toFixed(3)
+      host.dataset.particleForceZ = forcePointRef.current.z.toFixed(3)
     }
   })
 
   return (
     <group scale={displayScale}>
-      <points
-        ref={pointsRef}
-        geometry={geometry}
-        frustumCulled={false}
-      >
+      <points ref={pointsRef} geometry={geometry} frustumCulled={false}>
         <shaderMaterial
           ref={materialRef}
           uniforms={uniforms}
@@ -1133,11 +990,7 @@ export function ParticleMorphExhibit({
       <pointLight
         position={[0, 0.15, 0.8]}
         color={palette.secondary}
-        intensity={
-          (mode === 'darkroom' ? 7 : 4.5) *
-          gain *
-          (morphingRef.current ? 1.65 : 1)
-        }
+        intensity={7 * gain * (morphingRef.current ? 1.65 : 1)}
         distance={3.2}
         decay={2}
       />

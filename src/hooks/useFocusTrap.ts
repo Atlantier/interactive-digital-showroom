@@ -1,150 +1,118 @@
-import {
-  useEffect,
-  useRef,
-  type RefObject,
-} from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
+  'button',
+  'input:not([type="hidden"])',
+  'select',
+  'textarea',
+  'details > summary:first-of-type',
   '[contenteditable="true"]',
-  '[tabindex]:not([tabindex="-1"])',
+  '[tabindex]',
 ].join(',')
 
-function getFocusableElements(container: HTMLElement) {
-  return Array.from(
-    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-  ).filter((element) => {
-    if (
-      element.getAttribute('aria-hidden') === 'true' ||
-      element.closest('[inert]')
-    ) {
-      return false
-    }
+function canReceiveFocus(element: HTMLElement) {
+  if (
+    !element.isConnected ||
+    element.matches(':disabled') ||
+    element.closest('[inert], [hidden], [aria-hidden="true"]')
+  ) return false
 
-    const style = window.getComputedStyle(element)
-    return (
-      style.display !== 'none' &&
-      style.visibility !== 'hidden' &&
-      element.getClientRects().length > 0
-    )
-  })
+  let details = element.parentElement?.closest('details:not([open])')
+  while (details) {
+    if (!details.querySelector(':scope > summary')?.contains(element)) return false
+    details = details.parentElement?.closest('details:not([open])')
+  }
+
+  return element.getClientRects().length > 0 &&
+    window.getComputedStyle(element).visibility === 'visible'
+}
+
+function tabbableElements(container: HTMLElement) {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+    .filter((element) => element.tabIndex >= 0 && canReceiveFocus(element))
 }
 
 interface FocusTrapOptions {
   enabled?: boolean
   initialFocusRef?: RefObject<HTMLElement | null>
-}
-
-export function trapFocusTabKey(
-  container: HTMLElement | null,
-  event: KeyboardEvent,
-) {
-  if (event.key !== 'Tab' || !container) return
-
-  const focusable = getFocusableElements(container)
-  if (focusable.length === 0) {
-    event.preventDefault()
-    container.focus({ preventScroll: true })
-    return
-  }
-
-  const first = focusable[0]
-  const last = focusable[focusable.length - 1]
-  const current = document.activeElement
-
-  if (!(current instanceof Node) || !container.contains(current)) {
-    event.preventDefault()
-    const target = event.shiftKey ? last : first
-    target.focus()
-    return
-  }
-
-  if (event.shiftKey && current === first) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && current === last) {
-    event.preventDefault()
-    first.focus()
-  }
+  getReturnFocus?: () => HTMLElement | null
 }
 
 export function useFocusTrap(
   containerRef: RefObject<HTMLElement | null>,
   active: boolean,
-  {
-    enabled = true,
-    initialFocusRef,
-  }: FocusTrapOptions = {},
+  { enabled = true, initialFocusRef, getReturnFocus }: FocusTrapOptions = {},
 ) {
-  const previousFocusRef = useRef<HTMLElement | null>(null)
+  const lastFocus = useRef<HTMLElement | null>(null)
+  const returnFocus = useRef(getReturnFocus)
+  returnFocus.current = getReturnFocus
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return
-
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null
+    const previous = document.activeElement
+    const container = containerRef.current
+    lastFocus.current = null
 
     return () => {
-      const previousFocus = previousFocusRef.current
       window.requestAnimationFrame(() => {
-        if (previousFocus?.isConnected) {
-          previousFocus.focus({ preventScroll: true })
-        }
+        const current = document.activeElement
+        if (current !== document.body && !container?.contains(current)) return
+        const target = previous instanceof HTMLElement &&
+          previous !== document.body &&
+          canReceiveFocus(previous)
+          ? previous
+          : returnFocus.current?.()
+        if (target && canReceiveFocus(target)) target.focus({ preventScroll: true })
       })
     }
-  }, [active])
+  }, [active, containerRef])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active || !enabled) return
+    const container = containerRef.current
+    if (!container) return
 
-    let attempts = 0
-    let retryTimer = 0
-    const focusInitialTarget = () => {
-      const container = containerRef.current
-      if (!container) return
+    const focusInitial = () => {
+      if (!canReceiveFocus(container) || container.contains(document.activeElement)) return
+      const previous = lastFocus.current
+      const preferred = initialFocusRef?.current
+      const target = [previous, preferred].find(
+        (element): element is HTMLElement =>
+          !!element && container.contains(element) && canReceiveFocus(element),
+      ) ?? tabbableElements(container)[0] ?? container
+      target.focus({ preventScroll: true })
+    }
 
-      const initialTarget =
-        initialFocusRef?.current ??
-        getFocusableElements(container)[0] ??
-        container
-      initialTarget.focus({ preventScroll: true })
-      if (
-        document.activeElement !== initialTarget &&
-        attempts < 20
-      ) {
-        attempts += 1
-        retryTimer = window.setTimeout(focusInitialTarget, 50)
+    const rememberFocus = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement && container.contains(event.target)) {
+        lastFocus.current = event.target
       }
     }
-    const frame = window.requestAnimationFrame(focusInitialTarget)
+
+    const handleTab = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || event.defaultPrevented || !canReceiveFocus(container)) return
+      const tabbable = tabbableElements(container)
+      const first = tabbable[0]
+      const last = tabbable.at(-1)
+      const current = document.activeElement
+      if (!container.contains(current) || !first ||
+          (event.shiftKey ? current === first : current === last)) {
+        event.preventDefault()
+        const target = (event.shiftKey ? last : first) ?? container
+        target.focus()
+      }
+    }
+
+    container.addEventListener('focusin', rememberFocus)
+    document.addEventListener('keydown', handleTab, true)
+    focusInitial()
+    const frame = window.requestAnimationFrame(focusInitial)
 
     return () => {
       window.cancelAnimationFrame(frame)
-      window.clearTimeout(retryTimer)
-    }
-  }, [
-    active,
-    containerRef,
-    enabled,
-    initialFocusRef,
-  ])
-
-  useEffect(() => {
-    if (!active || !enabled) return
-
-    const handleTab = (event: KeyboardEvent) => {
-      trapFocusTabKey(containerRef.current, event)
-    }
-
-    document.addEventListener('keydown', handleTab, true)
-    return () => {
       document.removeEventListener('keydown', handleTab, true)
+      container.removeEventListener('focusin', rememberFocus)
     }
-  }, [active, containerRef, enabled])
+  }, [active, containerRef, enabled, initialFocusRef])
 }
