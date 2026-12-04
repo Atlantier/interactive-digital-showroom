@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { gotoShowroom, openPrismDarkroom, trackRuntimeErrors } from './helpers'
+import { gotoShowroom, openPrismDarkroom, sceneReadyTimeout, trackRuntimeErrors } from './helpers'
 
 declare global {
   interface Window {
@@ -365,7 +365,7 @@ test('mobile panels stay reachable and touch cancellation releases the camera', 
 test('all eight exhibits release their canvas between repeated sessions', async ({
   page,
 }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(sceneReadyTimeout * 9)
   const errors = trackRuntimeErrors(page)
   await page.addInitScript(() => { window.darkroomCanvasReferences = [] })
   await gotoShowroom(page)
@@ -391,7 +391,7 @@ test('all eight exhibits release their canvas between repeated sessions', async 
       await expect(page.locator('[data-gallery-shared-canvas]')).toHaveAttribute(
         'data-exhibit-ready',
         id,
-        { timeout: 20_000 },
+        { timeout: sceneReadyTimeout },
       )
       const canvas = page.locator('[data-gallery-shared-canvas] canvas')
       await expect(canvas).toHaveCount(1)
@@ -434,7 +434,7 @@ test('ray maze elements can move and rotate with buttons', async ({ page }) => {
   await trigger.click()
   const host = page.locator('[data-gallery-shared-canvas]')
   await expect(host).toHaveAttribute('data-exhibit-ready', 'ray-bounce-maze', {
-    timeout: 20_000,
+    timeout: sceneReadyTimeout,
   })
   const pose = async () =>
     JSON.parse((await host.getAttribute('data-ray-bounce-elements')) ?? '[]') as Array<{
@@ -515,7 +515,7 @@ test('quality changes reduce the real particle draw count and preserve button gr
   await trigger.click()
   const host = page.locator('[data-gallery-shared-canvas]')
   await expect(host).toHaveAttribute('data-exhibit-ready', 'particle-morph', {
-    timeout: 20_000,
+    timeout: sceneReadyTimeout,
   })
   const quality = page
     .locator('[data-darkroom-inspector]')
@@ -547,7 +547,7 @@ test('orbit dragging and capture loss do not activate hologram clicks', async ({
   await trigger.click()
   const host = page.locator('[data-gallery-shared-canvas]')
   await expect(host).toHaveAttribute('data-exhibit-ready', 'laser-scan-hologram', {
-    timeout: 20_000,
+    timeout: sceneReadyTimeout,
   })
   const pulse = await host.getAttribute('data-hologram-glitch-pulse')
   const stage = page.locator('[data-darkroom-viewport]')
@@ -754,7 +754,7 @@ test('hiding the page cancels an audio startup waiting for resume', async ({ pag
   const trigger = page.locator('[data-enter-darkroom="audio-spectrum-stage"]')
   await trigger.click()
   await expect(page.locator('[data-gallery-shared-canvas]')).toHaveAttribute(
-    'data-exhibit-frame-ready', 'audio-spectrum-stage', { timeout: 25_000 },
+    'data-exhibit-frame-ready', 'audio-spectrum-stage', { timeout: sceneReadyTimeout },
   )
   const controls = page.locator('[data-darkroom-inspector] [data-audio-stage-controls]')
   const play = controls.locator('[data-audio-stage-play]')

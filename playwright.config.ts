@@ -11,6 +11,7 @@ const testPort = process.env.SHOWROOM_E2E_PORT ?? (production ? 4176 : 5173)
 const basePath = production ? '/interactive-digital-showroom/' : '/'
 const baseURL = `http://127.0.0.1:${testPort}${basePath}`
 const hardware = process.env.SHOWROOM_E2E_GPU === 'hardware'
+const cloudSoftware = Boolean(process.env.CI) && !hardware
 const gpuArgs = hardware
   ? process.platform === 'win32'
     ? ['--use-angle=d3d11', '--disable-software-rasterizer']
@@ -24,9 +25,9 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  timeout: 45_000,
+  timeout: cloudSoftware ? 120_000 : 45_000,
   expect: {
-    timeout: 7_500,
+    timeout: cloudSoftware ? 15_000 : 7_500,
   },
   reporter: [
     ['list'],
@@ -49,7 +50,7 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        viewport: { width: 1440, height: 1000 },
+        viewport: cloudSoftware ? { width: 1280, height: 720 } : { width: 1440, height: 1000 },
         channel: chromiumChannel,
         launchOptions: {
           args: [

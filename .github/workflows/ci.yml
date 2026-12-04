@@ -18,10 +18,14 @@ concurrency:
 
 jobs:
   production-gate:
-    name: Production audit, build and browser regression
+    name: Production audit, build and browser regression (${{ matrix.shard }}/4)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     steps:
       - name: Checkout repository
@@ -50,13 +54,13 @@ jobs:
         run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Verify production at the Pages path, including axe
-        run: npm run test:e2e:production
+        run: npm run test:e2e:production -- --fully-parallel --shard=${{ matrix.shard }}/4 --global-timeout=2100000
 
       - name: Upload Playwright report
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report
             test-results

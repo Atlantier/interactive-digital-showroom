@@ -50,14 +50,7 @@ jobs:
         env:
           NODE_ENV: production
 
-      - name: Install browser engines
-        run: npx playwright install --with-deps chromium firefox webkit
-
-      - name: Verify production at the Pages path, including axe
-        run: npm run test:e2e:production
-
       - name: Retain release verification
-        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: release-verification
@@ -65,15 +58,55 @@ jobs:
             package-lock.json
             dist/version.json
             dist/.vite/manifest.json
-            playwright-report
-            test-results
-          if-no-files-found: ignore
+          if-no-files-found: error
+          include-hidden-files: true
+
+      - name: Share the production build with browser tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-build
+          path: dist
+          if-no-files-found: error
           include-hidden-files: true
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+
+  browser-verification:
+    name: Browser regression (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-build
+          path: dist
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Verify production at the Pages path, including axe
+        run: npm run test:e2e:production -- --fully-parallel --shard=${{ matrix.shard }}/4 --global-timeout=2100000
+      - name: Retain browser verification
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-verification-${{ matrix.shard }}
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
 
   deploy:
     name: Deploy
@@ -84,7 +117,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, browser-verification]
 
     steps:
       - name: Deploy to GitHub Pages

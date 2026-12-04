@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { gotoShowroom, openPrismDarkroom } from './helpers'
+import { gotoShowroom, openPrismDarkroom, sceneReadyTimeout } from './helpers'
 
 declare global {
   interface Window {
@@ -64,7 +64,7 @@ test('an active darkroom renders while the covered hero issues no draw calls', a
   await expect(page.locator('[data-gallery-shared-canvas]')).toHaveAttribute(
     'data-exhibit-ready',
     'prism-caustics',
-    { timeout: 20_000 },
+    { timeout: sceneReadyTimeout },
   )
   await expect(page.locator('[data-scene-canvas]')).not.toHaveAttribute(
     'data-frameloop',
@@ -81,7 +81,7 @@ test('an active darkroom renders while the covered hero issues no draw calls', a
 })
 
 test('reduced motion stops idle draws and redraws the hero and architecture on input', async ({ page }) => {
-  test.setTimeout(75_000)
+  test.setTimeout(sceneReadyTimeout + 50_000)
   await instrumentDrawCalls(page)
   await gotoShowroom(page)
   const hero = page.locator('[data-scene-canvas]')

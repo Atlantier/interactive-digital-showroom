@@ -3,13 +3,14 @@ import {
   expectNoHorizontalOverflow,
   gotoShowroom,
   openPrismDarkroom,
+  sceneReadyTimeout,
   trackRuntimeErrors,
 } from './helpers'
 
 test('opens a complete technical case file', async ({
   page,
 }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(sceneReadyTimeout + 45_000)
   const errors = trackRuntimeErrors(page)
   await gotoShowroom(page)
   await openPrismDarkroom(page)
@@ -73,7 +74,7 @@ test('keeps the case file readable on mobile', async ({ page }) => {
 })
 
 test('localizes case controls, parameter names and simulated readings', async ({ page }) => {
-  test.setTimeout(70_000)
+  test.setTimeout(sceneReadyTimeout + 45_000)
   await gotoShowroom(page)
   await page.locator('[data-language-option="zh"]').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')

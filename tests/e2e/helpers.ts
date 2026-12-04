@@ -4,6 +4,9 @@ import {
   type Page,
 } from '@playwright/test'
 
+export const sceneReadyTimeout =
+  process.env.CI && process.env.SHOWROOM_E2E_GPU !== 'hardware' ? 60_000 : 25_000
+
 const DIALOG_FOCUSABLE_SELECTOR = [
   'a[href]',
   'button:not([disabled])',
@@ -80,11 +83,11 @@ export async function openPrismDarkroom(page: Page) {
   })
 
   const dialog = page.locator('[data-darkroom-inspector]')
-  await expect(dialog).toBeVisible({ timeout: 15_000 })
+  await expect(dialog).toBeVisible({ timeout: sceneReadyTimeout })
   await expect(
     page.locator('[data-gallery-shared-canvas]'),
   ).toHaveAttribute('data-exhibit-frame-ready', 'prism-caustics', {
-    timeout: 25_000,
+    timeout: sceneReadyTimeout,
   })
   if ((page.viewportSize()?.width ?? 1440) < 1024) await page.locator('[data-darkroom-tab-button="parameters"]').click()
   return { dialog, trigger }
