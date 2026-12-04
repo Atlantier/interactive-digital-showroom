@@ -50,7 +50,8 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        viewport: cloudSoftware ? { width: 1280, height: 720 } : { width: 1440, height: 1000 },
+        // Keep the desktop navigation breakpoint while reducing software rasterization.
+        viewport: { width: 1440, height: cloudSoftware ? 720 : 1000 },
         channel: chromiumChannel,
         launchOptions: {
           args: [

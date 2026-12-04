@@ -435,7 +435,7 @@ python scripts/capture-social-card.py public/og-showroom.png
 5. 四个并行任务读取同一份 `dist/`，在 Pages 子路径分片执行 Chromium 完整回归、axe 及 Firefox、WebKit 冒烟。浏览器报告和失败轨迹按分片保存，构建任务保存依赖锁、Vite 清单和版本记录。
 6. 浏览器分片全部通过后，`deploy-pages` 发布构建任务上传的产物。
 
-PR 和非 `main` 分支执行同一生产门禁。云端 Chromium 软件渲染默认使用 1280×720，并给场景初始化预留更长的断言窗口。Windows 硬件回归继续使用 1440×1000，设备用例各自指定视口。每周补跑完整依赖审计及 Firefox、WebKit 冒烟。 [质量工作流](.github/workflows/ci.yml)
+PR 和非 `main` 分支执行同一生产门禁。云端 Chromium 软件渲染默认使用 1440×720，并给场景初始化预留更长的断言窗口。Windows 硬件回归继续使用 1440×1000，设备用例各自指定视口。每周补跑完整依赖审计及 Firefox、WebKit 冒烟。 [质量工作流](.github/workflows/ci.yml)
 
 构建在 `dist/version.json` 记录 Git 提交及工作区是否有未提交改动。校验发布时，核对线上 `version.json`、Pages 部署提交及该提交的 Playwright 报告。本地有改动的产物会标记 `dirty: true`。
 
