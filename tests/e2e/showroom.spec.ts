@@ -124,7 +124,11 @@ test('continues in static mode when WebGL recovery was persisted', async ({
   ).toHaveCount(0)
   await expect(fallback).toBeFocused()
 
-  await page.locator('#architecture').scrollIntoViewIfNeeded()
+  await page.locator('header nav a[href="#architecture"]').click()
+  await expect(page).toHaveURL(/#architecture$/)
+  await expect(page.locator('[data-deferred-section="architecture"]')).toHaveAttribute(
+    'data-deferred-ready', 'true',
+  )
   await expect(
     page.locator('[data-architecture-static-fallback]'),
   ).toBeVisible()

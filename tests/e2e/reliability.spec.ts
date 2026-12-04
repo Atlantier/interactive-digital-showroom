@@ -3,6 +3,7 @@ import { gotoShowroom, openPrismDarkroom, trackRuntimeErrors } from './helpers'
 
 declare global {
   interface Window {
+    darkroomCanvasReferences: WeakRef<HTMLCanvasElement>[]
     audioProbe: {
       release: () => void
       visible: (visible: boolean) => void
@@ -366,6 +367,7 @@ test('all eight exhibits release their canvas between repeated sessions', async 
 }) => {
   test.setTimeout(180_000)
   const errors = trackRuntimeErrors(page)
+  await page.addInitScript(() => { window.darkroomCanvasReferences = [] })
   await gotoShowroom(page)
   await page.locator('header nav a[href="#gallery"]').click()
   const ids = [
@@ -391,7 +393,12 @@ test('all eight exhibits release their canvas between repeated sessions', async 
         id,
         { timeout: 20_000 },
       )
-      await expect(page.locator('[data-gallery-shared-canvas] canvas')).toHaveCount(1)
+      const canvas = page.locator('[data-gallery-shared-canvas] canvas')
+      await expect(canvas).toHaveCount(1)
+      await canvas.evaluate((element) => {
+        if (element instanceof HTMLCanvasElement)
+          window.darkroomCanvasReferences.push(new WeakRef(element))
+      })
       await page
         .getByRole('button', { name: 'Close optical darkroom', exact: true })
         .click()
@@ -402,6 +409,19 @@ test('all eight exhibits release their canvas between repeated sessions', async 
         )
         .toBe(initialContexts)
     }
+  }
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    await expect.poll(async () => {
+      await cdp.send('HeapProfiler.collectGarbage')
+      return page.evaluate(() =>
+        // The React context bridge can keep the latest Canvas until the next session.
+        window.darkroomCanvasReferences.slice(0, -1)
+          .filter((reference) => reference.deref() !== undefined).length,
+      )
+    }, { timeout: 15_000, message: 'Earlier darkroom canvases must be collectable' }).toBe(0)
+  } finally {
+    await cdp.detach()
   }
   await errors.assertClean()
 })
