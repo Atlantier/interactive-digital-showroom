@@ -6,6 +6,7 @@ interface BrowserProfile {
   firstHeroDrawMs: number | null
   openedAt: Record<string, number>
   readyMs: Record<string, number>
+  darkroomDrawFrames: number
   audio: { started: number; ended: number }
   setVisible: (visible: boolean) => void
 }
@@ -35,6 +36,7 @@ async function prepareProbe(page: Page) {
       firstHeroDrawMs: null,
       openedAt: {},
       readyMs: {},
+      darkroomDrawFrames: 0,
       audio: { started: 0, ended: 0 },
       setVisible(next) {
         visible = next
@@ -57,6 +59,7 @@ async function prepareProbe(page: Page) {
     requestAnimationFrame(sampleText)
 
     const prototype = WebGL2RenderingContext.prototype
+    let lastDarkroomFrame: CSSNumberish | null = null
     for (const method of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
       const original = Reflect.get(prototype, method)
       if (typeof original !== 'function') continue
@@ -67,6 +70,13 @@ async function prepareProbe(page: Page) {
           if (profile.firstHeroDrawMs === null && this.canvas instanceof HTMLCanvasElement &&
               this.canvas.closest('[data-scene-canvas]')) {
             profile.firstHeroDrawMs = performance.now()
+          }
+          if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-gallery-shared-canvas]')) {
+            const frame = document.timeline.currentTime
+            if (frame !== lastDarkroomFrame) {
+              lastDarkroomFrame = frame
+              profile.darkroomDrawFrames += 1
+            }
           }
           return result
         },
@@ -235,6 +245,47 @@ test('profiles cold entry, first usable exhibit, and pacing across the eight exh
   }
   await testInfo.attach('Showroom graphics profile', {
     body: JSON.stringify({ cold, hero, heroPacing, architecturePacing, architectureResources, samples }, null, 2),
+    contentType: 'application/json',
+  })
+})
+
+test('records reduced-motion drawing cadence across all eight exhibits', async ({ page }, testInfo) => {
+  test.setTimeout(180_000)
+  await page.addInitScript(() => Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 4 }))
+  await prepareProbe(page)
+  await gotoShowroom(page)
+  await showGallery(page)
+  const canvas = page.locator('[data-gallery-shared-canvas]')
+  const countFrames = () => page.evaluate(async () => {
+    // Let motion preference changes settle before the idle sample.
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 300))
+    const started = window.showroomProfile.darkroomDrawFrames
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 900))
+    return window.showroomProfile.darkroomDrawFrames - started
+  })
+  const samples = []
+  for (const id of ids) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await openExhibit(page, id)
+    await expect(canvas).toHaveAttribute('data-gallery-frameloop', 'always')
+    const normal = await countFrames()
+    expect(normal, id).toBeGreaterThan(0)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(canvas).toHaveAttribute('data-gallery-frameloop', 'demand')
+    const reduced = await countFrames()
+    expect(reduced, id).toBeGreaterThan(0)
+    expect(reduced, id).toBeLessThanOrEqual(22)
+    if (id === 'audio-spectrum-stage') {
+      const controls = page.locator('[data-darkroom-inspector] [data-audio-stage-controls]')
+      await controls.locator('[data-audio-stage-play]').click()
+      await expect(controls).toHaveAttribute('data-audio-stage-playing', 'true')
+      await expect.poll(async () => (await snapshotResources(page)).audio.started).toBeGreaterThan(0)
+    }
+    samples.push({ id, normal, reduced })
+    await closeExhibit(page)
+  }
+  await testInfo.attach('Darkroom drawing cadence', {
+    body: JSON.stringify({ sampleMs: 900, samples }, null, 2),
     contentType: 'application/json',
   })
 })

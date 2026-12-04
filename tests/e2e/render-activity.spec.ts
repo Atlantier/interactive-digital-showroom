@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { gotoShowroom } from './helpers'
+import { gotoShowroom, openPrismDarkroom } from './helpers'
 
 declare global {
   interface Window {
@@ -81,6 +81,7 @@ test('an active darkroom renders while the covered hero issues no draw calls', a
 })
 
 test('reduced motion stops idle draws and redraws the hero and architecture on input', async ({ page }) => {
+  test.setTimeout(75_000)
   await instrumentDrawCalls(page)
   await gotoShowroom(page)
   const hero = page.locator('[data-scene-canvas]')
@@ -112,6 +113,12 @@ test('reduced motion stops idle draws and redraws the hero and architecture on i
   const heroDraws = await exercise('hero', '[data-scene-canvas]')
   await page.locator('header nav a[href="#architecture"]').click()
   const architectureDraws = await exercise('architecture', '[data-architecture-sticky]')
+  const { dialog } = await openPrismDarkroom(page)
+  await expect(page.locator('[data-gallery-shared-canvas]')).toHaveAttribute('data-gallery-frameloop', 'demand')
+  await expect.poll(() => page.evaluate(() => window.renderProbe.darkroom)).toBeGreaterThan(0)
+  await dialog.getByRole('button', { name: 'Close optical darkroom' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.locator('header nav a[href="#architecture"]').click()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect(page.locator('[data-architecture-sticky]')).toHaveAttribute('data-frameloop', 'always')
   await test.info().attach('WebGL draw calls', {

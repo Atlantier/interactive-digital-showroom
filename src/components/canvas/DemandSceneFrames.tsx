@@ -5,12 +5,13 @@ import { useEffect } from 'react'
 const events = [
   'pointermove', 'pointerdown', 'pointerout',
   'touchstart', 'touchmove', 'touchend', 'touchcancel',
-  'resize', 'blur',
+  'wheel', 'resize', 'blur',
 ] as const
 
-export function DemandSceneFrames({ enabled, progress }: {
+export function DemandSceneFrames({ enabled, progress, intervalMs }: {
   enabled: boolean
   progress?: MotionValue<number>
+  intervalMs?: number
 }) {
   const invalidate = useThree((state) => state.invalidate)
 
@@ -19,12 +20,14 @@ export function DemandSceneFrames({ enabled, progress }: {
     const requestFrame = () => invalidate()
     for (const event of events) window.addEventListener(event, requestFrame, { passive: true })
     const unsubscribe = progress?.on('change', requestFrame)
+    const timer = intervalMs === undefined ? undefined : window.setInterval(requestFrame, intervalMs)
     requestFrame()
     return () => {
       for (const event of events) window.removeEventListener(event, requestFrame)
+      if (timer !== undefined) window.clearInterval(timer)
       unsubscribe?.()
     }
-  }, [enabled, invalidate, progress])
+  }, [enabled, invalidate, progress, intervalMs])
 
   return null
 }

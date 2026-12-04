@@ -1,5 +1,6 @@
 import { useGraphicsContextLoss } from '../../hooks/useGraphicsRuntime'
 import { GraphicsContextLifecycle } from '../canvas/GraphicsContextLifecycle'
+import { DemandSceneFrames } from '../canvas/DemandSceneFrames'
 import { usePageVisibility } from '../../hooks/usePageVisibility'
 import { View } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
@@ -14,6 +15,7 @@ import { useAppStore } from '../../store/useAppStore'
 import { getEffectiveGalleryTimeScale } from '../../utils/motionPreferences'
 
 const CARD_CAMERA_POSITION = new THREE.Vector3(0, 0.16, 4.15)
+const REDUCED_MOTION_INTERVAL_MS = 50
 
 export function GallerySharedCanvas() {
   const performanceTier = useAppStore((state) => state.performanceTier)
@@ -30,8 +32,9 @@ export function GallerySharedCanvas() {
   const contextLost = useGraphicsContextLoss('darkroom') > 0
   const pageVisible = usePageVisibility()
   const stageMounted = activeExhibitId !== null
-  const frameloop = stageMounted && sceneVisible && pageVisible && !contextLost ? 'always' : 'never'
-  const frameloopMode = stageMounted ? frameloop === 'always' ? 'always' : 'paused' : 'unmounted'
+  const stageActive = stageMounted && sceneVisible && pageVisible && !contextLost
+  const frameloop = stageActive ? reducedMotion ? 'demand' : 'always' : 'never'
+  const frameloopMode = stageMounted ? frameloop === 'never' ? 'paused' : frameloop : 'unmounted'
   const galleryDpr: number | [number, number] =
     performanceTier === 'high' && !reducedMotion
       ? [1, 1.5]
@@ -96,7 +99,8 @@ export function GallerySharedCanvas() {
             gl.setClearColor(0x000000, 0)
           }}
         >
-          <GraphicsContextLifecycle active={sceneVisible && pageVisible && !contextLost} owner="darkroom" />
+          <GraphicsContextLifecycle active={stageActive} owner="darkroom" />
+          <DemandSceneFrames enabled={stageActive && reducedMotion} intervalMs={REDUCED_MOTION_INTERVAL_MS} />
           <View.Port />
         </Canvas>
       ) : null}
