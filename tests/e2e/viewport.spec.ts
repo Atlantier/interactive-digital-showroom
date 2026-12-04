@@ -57,7 +57,7 @@ async function expectWithinVisibleViewport(target: Locator) {
 
 async function verifyCommandTargets(page: Page) {
   await page.keyboard.press('Control+k')
-  const search = page.getByRole('combobox')
+  const search = page.getByRole('combobox', { name: 'Search commands', exact: true })
   await expect(search).toBeFocused()
   await search.fill('contact')
   await expectWithinVisibleViewport(search)
@@ -109,10 +109,12 @@ test('menu, search, and case controls reflow at 200% and 400% native browser zoo
       await expectWithinVisibleViewport(contact)
       await contact.click()
       await expect(page).toHaveURL(/#contact$/)
+      await expect(page.locator('#mobile-navigation')).toBeHidden()
       await verifyCommandTargets(page)
 
       await menu.click()
       await page.locator('#mobile-navigation a[href="#gallery"]').click()
+      await expect(page.locator('#mobile-navigation')).toBeHidden()
       await page.locator('[data-open-case-study="prism-caustics"]').click()
       await expectWithinVisibleViewport(page.getByRole('button', { name: 'Close panel' }))
       const reader = page.getByRole('dialog').locator('[data-lenis-prevent]')
@@ -154,7 +156,7 @@ test('visible viewport changes keep the command panel and darkroom input usable'
   })
   await gotoShowroom(page)
   await page.keyboard.press('Control+k')
-  const search = page.getByRole('combobox')
+  const search = page.getByRole('combobox', { name: 'Search commands', exact: true })
   await expect(search).toBeFocused()
   await page.evaluate(() => window.resizeTestVisualViewport(260, 34))
   await search.fill('contact')
@@ -189,7 +191,7 @@ test.describe('Windows visual baselines', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await gotoShowroom(page)
     await page.keyboard.press('Control+k')
-    await page.getByRole('combobox').fill('contact')
+    await page.getByRole('combobox', { name: 'Search commands', exact: true }).fill('contact')
     await expect(page.locator('[data-command-id="section-contact"]')).toBeVisible()
     await expect(page.getByRole('dialog')).toHaveScreenshot('desktop-command.png', {
       animations: 'disabled',
