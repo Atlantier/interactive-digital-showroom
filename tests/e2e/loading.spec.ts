@@ -81,6 +81,45 @@ test('gallery tour starts counting only when the first exhibit is visible', asyn
   }
 })
 
+test('gallery tour uses the latest visibility entry for a chapter', async ({ page }) => {
+  await page.addInitScript(() => {
+    const NativeObserver = window.IntersectionObserver
+    window.IntersectionObserver = class extends NativeObserver {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        let deliveredBatch = false
+        super((entries, observer) => {
+          const visible = entries.at(-1)
+          if (
+            !deliveredBatch && options?.rootMargin === '-76px 0px 0px' &&
+            visible?.target.matches('[data-exhibit-pedestal]') &&
+            visible.intersectionRatio >= 0.08
+          ) {
+            deliveredBatch = true
+            const earlier: IntersectionObserverEntry = {
+              target: visible.target,
+              time: visible.time - 1,
+              boundingClientRect: visible.boundingClientRect,
+              rootBounds: visible.rootBounds,
+              isIntersecting: false,
+              intersectionRect: new DOMRect(),
+              intersectionRatio: 0,
+            }
+            callback([earlier, ...entries], observer)
+            return
+          }
+          callback(entries, observer)
+        }, options)
+      }
+    }
+  })
+
+  await gotoShowroom(page)
+  await page.locator('header nav a[href="#gallery"]').click()
+  await page.locator('[data-gallery-tour-toggle]').click()
+  await expect(page.locator('[data-optical-tour-hud]')).toHaveAttribute('data-optical-tour-ready', 'true')
+  await expect(page.locator('[data-optical-tour-announcer]')).toContainText('Light show chapter 1 of 8')
+})
+
 test('darkroom tour waits for the exhibit to draw its first frame', async ({ page }) => {
   test.setTimeout(90_000)
   const release = await holdAsset(page, /\/PrismCausticsExhibit(?:-[\w-]+)?\.(?:tsx|js)(?:\?|$)/)

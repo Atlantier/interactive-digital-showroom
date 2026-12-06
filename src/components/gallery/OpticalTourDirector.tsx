@@ -309,7 +309,10 @@ export function OpticalTourDirector({ galleryReady }: { galleryReady: boolean })
       ? document.querySelector(`[data-exhibit-pedestal][data-exhibit-index="${opticalTourIndex}"]`)
       : null
     const observer = pedestal
-      ? new IntersectionObserver(([entry]) => {
+      ? new IntersectionObserver((entries) => {
+          // Layout and scrolling can queue several transitions for this exhibit.
+          const entry = entries.at(-1)
+          if (!entry) return
           setVisibleChapter(entry.intersectionRatio >= 0.08 ? opticalTourIndex : null)
         }, { threshold: [0, 0.08], rootMargin: '-76px 0px 0px' })
       : null
