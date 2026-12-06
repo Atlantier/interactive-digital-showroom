@@ -14,7 +14,7 @@ const DEFAULT_SNAPSHOT: GraphicsRuntimeSnapshot = {
   reason: null,
 }
 
-let snapshot = readGraphicsRuntimeSnapshot()
+let snapshot = readInitialGraphicsRuntime()
 const listeners = new Set<() => void>()
 
 function getSessionStorage() {
@@ -56,6 +56,23 @@ function readGraphicsRuntimeSnapshot(): GraphicsRuntimeSnapshot {
     )
   } catch {
     return DEFAULT_SNAPSHOT
+  }
+}
+
+function readInitialGraphicsRuntime(): GraphicsRuntimeSnapshot {
+  const stored = readGraphicsRuntimeSnapshot()
+  if (stored.disabled || typeof document === 'undefined') return stored
+
+  const probe = document.createElement('canvas')
+  probe.width = 1
+  probe.height = 1
+  try {
+    const context = probe.getContext('webgl2', { antialias: false })
+    if (!context) return { disabled: true, reason: 'render-error' }
+    context.getExtension('WEBGL_lose_context')?.loseContext()
+    return stored
+  } catch {
+    return { disabled: true, reason: 'render-error' }
   }
 }
 

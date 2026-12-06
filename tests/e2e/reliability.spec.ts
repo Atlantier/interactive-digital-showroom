@@ -380,9 +380,6 @@ test('all eight exhibits release their canvas between repeated sessions', async 
     'neural-pulse-sandbox',
     'gpu-compute-matrix',
   ]
-  const initialContexts = Number(
-    await page.locator('html').getAttribute('data-webgl-context-count'),
-  )
   for (let pass = 0; pass < 2; pass += 1) {
     for (const id of ids) {
       const trigger = page.locator(`[data-enter-darkroom="${id}"]`)
@@ -403,11 +400,14 @@ test('all eight exhibits release their canvas between repeated sessions', async 
         .getByRole('button', { name: 'Close optical darkroom', exact: true })
         .click()
       await expect(page.locator('[data-gallery-shared-canvas] canvas')).toHaveCount(0)
-      await expect
-        .poll(async () =>
-          Number(await page.locator('html').getAttribute('data-webgl-context-count')),
-        )
-        .toBe(initialContexts)
+      await expect.poll(() => page.evaluate(() => {
+        const registered = Number(document.documentElement.dataset.webglContextCount)
+        // Scrolling to later exhibits can initialize the background architecture canvas.
+        const background = document.querySelectorAll(
+          '[data-scene-canvas] canvas[data-engine], [data-architecture-sticky] canvas[data-engine]',
+        ).length
+        return registered - background
+      })).toBe(0)
     }
   }
   const cdp = await page.context().newCDPSession(page)

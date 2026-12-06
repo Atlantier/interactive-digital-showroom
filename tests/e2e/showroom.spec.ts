@@ -714,12 +714,10 @@ test.describe('reduced motion', () => {
       .toBe('none')
 
     await page.locator('header nav a[href="#gallery"]').click()
-    await page.locator('[data-gallery-section]').scrollIntoViewIfNeeded()
-    const scanline = page
-      .locator(
-        '[data-preview-running="true"] .exhibit-preview-scanline',
-      )
-      .first()
+    const preview = page.locator('[data-exhibit-preview="prism-caustics"]')
+    await preview.scrollIntoViewIfNeeded()
+    await expect(preview).toHaveAttribute('data-preview-running', 'true')
+    const scanline = preview.locator('.exhibit-preview-scanline')
     await expect(scanline).toBeVisible()
     const motion = await scanline.evaluate((element) => {
       const style = window.getComputedStyle(element)
